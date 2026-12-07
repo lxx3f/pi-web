@@ -14,7 +14,8 @@ import React, {
 } from "react";
 import type { BuiltinSlashCommandResult, CompactResultInfo, QueuedMessages, SlashCommandInfo } from "@/hooks/useAgentSession";
 import type { SkillsResponse } from "@/lib/api-types";
-import type { SessionInfo, UserMessage } from "@/lib/types";
+import type { NextPromptPublicState, SessionInfo, UserMessage } from "@/lib/types";
+import { parseNextPromptCommand } from "@/lib/next-prompt/command";
 import {
   clearDraft,
   getDraft,
@@ -160,6 +161,8 @@ interface Props {
   onLoadSlashCommands?: () => Promise<SlashCommandInfo[]> | SlashCommandInfo[];
   onGetArgumentCompletions?: (name: string, prefix: string, signal: AbortSignal) => Promise<Array<{ value: string; label: string; description?: string }> | null>;
   onBuiltinCommand?: (message: string) => Promise<BuiltinSlashCommandResult>;
+  nextPrompt?: NextPromptPublicState | null;
+  onNextPromptCommand?: (message: string) => Promise<BuiltinSlashCommandResult>;
   soundEnabled?: boolean;
   onSoundToggle?: () => void;
   onAudioUnlock?: () => void;
@@ -456,7 +459,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
   retryInfo, queuedMessages, inputHistory = [], onRecallQueue,
   slashCommands, slashCommandsLoading, onLoadSlashCommands, onGetArgumentCompletions,
   extensionUiOpen = false, extensionUiWaiting = false,
-  onBuiltinCommand,
+  onBuiltinCommand, nextPrompt, onNextPromptCommand,
   soundEnabled, onSoundToggle, onAudioUnlock,
   onPromptWithStreamingBehavior,
   draftKey,
@@ -472,6 +475,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
   const controlSize = isMobile ? 44 : 32;
   const enterSendMode = useEnterSendMode();
   const [value, setValue] = useState(() => (draftKey ? getDraft(draftKey)?.value ?? "" : ""));
+  const [nextPromptModelOpen, setNextPromptModelOpen] = useState(false);
   const [toolDropdownOpen, setToolDropdownOpen] = useState(false);
   const [thinkingDropdownOpen, setThinkingDropdownOpen] = useState(false);
   const [controlsMenuOpen, setControlsMenuOpen] = useState(false);
@@ -1004,19 +1008,29 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
 
   useLayoutEffect(() => builtinCommandFocusEffect(builtinCommandPending, builtinCommandFocusRef), [builtinCommandPending]);
 
-  const runBuiltinCommand = useCallback((msg: string): Promise<boolean> => runLockedBuiltinCommand(msg, {
-    attachedImageCount: attachedImages.length,
-    onBuiltinCommand,
-    builtinCommandPendingRef,
-    setBuiltinCommandPending,
-    builtinCommandFocusRef,
-    textareaRef,
-    draftKeyRef,
-    valueRef,
-    attachedImagesRef,
-    clearInput,
-    holdStoredDraft,
-  }), [attachedImages.length, clearInput, onBuiltinCommand]);
+  const runBuiltinCommand = useCallback((msg: string): Promise<boolean> => {
+    const parsed = parseNextPromptCommand(msg);
+    return runLockedBuiltinCommand(msg, {
+      attachedImageCount: attachedImages.length,
+      onBuiltinCommand: parsed ? async () => {
+        if (parsed.kind === "error") return await onBuiltinCommand?.(msg) ?? { handled: true, error: parsed.error };
+        if (parsed.kind === "model_picker") {
+          setNextPromptModelOpen(true);
+          return { handled: true };
+        }
+        return await onBuiltinCommand?.(msg) ?? { handled: false };
+      } : onBuiltinCommand,
+      builtinCommandPendingRef,
+      setBuiltinCommandPending,
+      builtinCommandFocusRef,
+      textareaRef,
+      draftKeyRef,
+      valueRef,
+      attachedImagesRef,
+      clearInput,
+      holdStoredDraft,
+    });
+  }, [attachedImages.length, clearInput, onBuiltinCommand]);
 
   const handleSend = useCallback(() => sendDraft({
     value,
@@ -2674,13 +2688,29 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
             {(modelOptions.length > 0 || model || modelError) && onModelChange && (
               <ModelSelector
                 options={modelOptions}
-                value={model}
-                onChange={onModelChange}
-                onReselect={onModelChange}
-                busy={modelSwitching}
-                isAutoSelection={isAutoModelSelection}
-                defaultValue={defaultModel}
-                onSetDefault={onSetDefaultModel}
+                value={nextPromptModelOpen ? nextPrompt?.modelOverride : model}
+                onChange={nextPromptModelOpen ? (provider, modelId) => {
+                  setNextPromptModelOpen(false);
+                  void (onBuiltinCommand ?? onNextPromptCommand)?.(`/next model ${provider} ${modelId}`);
+                } : onModelChange}
+                onReselect={nextPromptModelOpen ? (provider, modelId) => {
+                  setNextPromptModelOpen(false);
+                  void (onBuiltinCommand ?? onNextPromptCommand)?.(`/next model ${provider} ${modelId}`);
+                } : onModelChange}
+                onClear={nextPromptModelOpen ? () => {
+                  setNextPromptModelOpen(false);
+                  void (onBuiltinCommand ?? onNextPromptCommand)?.("/next model default");
+                } : undefined}
+                emptyLabel={nextPromptModelOpen ? "Current session model" : undefined}
+                ariaLabel={nextPromptModelOpen ? "Next prompt model" : undefined}
+                open={nextPromptModelOpen ? true : undefined}
+                onOpenChange={nextPromptModelOpen ? (open) => {
+                  if (!open) setNextPromptModelOpen(false);
+                } : undefined}
+                busy={nextPromptModelOpen ? false : modelSwitching}
+                isAutoSelection={nextPromptModelOpen ? false : isAutoModelSelection}
+                defaultValue={nextPromptModelOpen ? undefined : defaultModel}
+                onSetDefault={nextPromptModelOpen ? undefined : onSetDefaultModel}
                 allOptions={allModelList?.map((m) => ({ provider: m.provider, providerName: m.providerName, modelId: m.id, name: m.name }))}
                 onShowAll={onLoadAllModels}
               />

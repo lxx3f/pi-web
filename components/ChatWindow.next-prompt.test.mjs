@@ -4,15 +4,15 @@ import test from "node:test";
 
 const source = readFileSync(new URL("./ChatWindow.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
-test("renders next-prompt suggestions above the composer and all other extension UI below", () => {
-  const above = source.indexOf('        <ExtensionStatusBar\n          className="next-prompt-suggestions"');
+test("renders native next-prompt suggestions above the composer and all extension UI below", () => {
+  const above = source.indexOf("        <NextPromptSuggestions");
   const input = source.indexOf("        {chatInputElement}", above);
-  const below = source.indexOf("        <ExtensionStatusBar\n          statuses={footerExtensionStatuses}", input);
-
-  assert.ok(above !== -1, "above-editor suggestion bar exists");
-  assert.ok(input > above, "suggestion bar precedes the composer");
+  const below = source.indexOf("        <ExtensionStatusBar", input);
+  assert.ok(above !== -1, "native above-editor suggestion bar exists");
+  assert.ok(input > above, "suggestions precede the composer");
   assert.ok(below > input, "footer status bar follows the composer");
-  assert.match(source.slice(above, input), /statuses=\{nextPromptStatuses\}/);
-  assert.doesNotMatch(source.slice(above, input), /widgets=/);
+  assert.match(source.slice(above, input), /state=\{nextPrompt\}/);
+  assert.match(source.slice(below), /statuses=\{extensionStatuses\}/);
   assert.match(source.slice(below), /widgets=\{extensionWidgets\}/);
+  assert.doesNotMatch(source, /partitionNextPromptStatuses/);
 });

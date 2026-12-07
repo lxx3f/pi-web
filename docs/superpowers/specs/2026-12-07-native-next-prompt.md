@@ -28,8 +28,8 @@ The service receives only explicit native dependencies: session id, branch-entry
 - Automatic generation starts detached after `agent_settled`, in a microtask, only when the wrapper confirms idle, not aborted, no queued run, and no unsettled subagents. The wrapper never awaits model generation inside event dispatch.
 - Prompt, steer, follow-up, bash, fork, clone, tree navigation, shutdown, and destroy invalidate pending work and clear suggestions.
 - Invalidation increments the epoch and clears active state before aborting, so an abort-insensitive provider cannot leave the service busy or let a late result overwrite new state.
-- Generation uses the session's existing `ModelRuntime` and routing-capable `streamSimple(...).result()` with `reasoning: "minimal"`, `maxTokens: 240`, session id, and the service abort signal. API keys remain server-side.
-- Only a latest assistant message with `stopReason === "stop"` is eligible. Resolved provider errors, aborted responses, length/tool-use responses, stale epochs, and non-idle sessions never publish suggestions.
+- Generation uses the session's existing `ModelRuntime` and routing-capable `streamSimple(...).result()` with `reasoning: "minimal"` (retrying with `"low"` for providers that reject minimal), `maxTokens: 512`, session id, and the service abort signal. API keys remain server-side.
+- Only a latest assistant message with `stopReason === "stop"` is eligible. Suggestion lines longer than 240 characters are discarded so provider reasoning cannot become a giant bubble. Resolved provider errors, aborted responses, length/tool-use responses, stale epochs, and non-idle sessions never publish suggestions.
 
 ### Commands and public state
 

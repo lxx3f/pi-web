@@ -1,5 +1,5 @@
 import type { ModelRuntime, SessionEntry } from "@earendil-works/pi-coding-agent";
-import type { Context, Model } from "@earendil-works/pi-ai";
+import type { Api, Context, Model } from "@earendil-works/pi-ai";
 import { buildTranscript, cleanSuggestions, PREDICTION_SYSTEM_PROMPT } from "./prediction";
 
 export type NextPromptStatus = "idle" | "generating" | "ready" | "error";
@@ -23,10 +23,15 @@ export type NextPromptPublicState = {
 
 type NextPromptModelRuntime = Pick<ModelRuntime, "getModel" | "streamSimple">;
 
+function isUnsupportedReasoning(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /thinking_effort|reasoning[^\n]*(?:unsupported|not supported|invalid)/i.test(message);
+}
+
 export type NextPromptServiceOptions = {
   sessionId: string;
   getEntries: () => readonly SessionEntry[];
-  getCurrentModel: () => Model<any> | undefined;
+  getCurrentModel: () => Model<Api> | undefined;
   modelRuntime: NextPromptModelRuntime;
   isIdle: () => boolean;
   publish: (state: NextPromptPublicState) => void;
@@ -108,7 +113,7 @@ export class NextPromptService {
     if (this.disposed) return { status: "stale" };
     if (this.active) return { status: "busy" };
 
-    let model: Model<any> | undefined;
+    let model: Model<Api> | undefined;
     try {
       model = this.modelOverride
         ? this.options.modelRuntime.getModel(this.modelOverride.provider, this.modelOverride.modelId)
@@ -152,12 +157,24 @@ export class NextPromptService {
     };
 
     try {
-      const response = await this.options.modelRuntime.streamSimple(model, context, {
+      const request = (reasoning?: "minimal" | "low") => this.options.modelRuntime.streamSimple(model, context, {
         sessionId: this.options.sessionId,
         signal: abort.signal,
-        maxTokens: 240,
-        reasoning: "minimal",
+        maxTokens: 512,
+        ...(reasoning ? { reasoning } : {}),
       }).result();
+      let response;
+      try {
+        response = await request("minimal");
+      } catch (error) {
+        if (!isUnsupportedReasoning(error) || abort.signal.aborted) throw error;
+        response = await request("low");
+      }
+      // Some providers report an unsupported reasoning setting as a resolved
+      // AssistantMessage error rather than rejecting the stream promise.
+      if (response.stopReason === "error" && isUnsupportedReasoning(response.errorMessage) && !abort.signal.aborted) {
+        response = await request("low");
+      }
       if (abort.signal.aborted || epoch !== this.epoch || this.disposed || !this.options.isIdle()) {
         return this.finish("stale", epoch);
       }

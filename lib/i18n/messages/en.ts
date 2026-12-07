@@ -959,6 +959,7 @@ export const enMessages = {
   "chat.commandCopy": "Copy the last assistant message",
   "chat.commandClone": "Clone the current branch into a new session",
   "chat.commandSide": "Open a side chat forked from this session",
+  "chat.commandNext": "Predict and show next prompt suggestions",
   "chat.compacted": "Compacted",
   "chat.imageNotSupportedTitle": "Images may not be sent",
   "chat.imageNotSupportedBody": "The selected model ({model}) does not support image input. The attached images will likely be ignored.",

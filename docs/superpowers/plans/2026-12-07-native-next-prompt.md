@@ -1,6 +1,6 @@
 # Native Next Prompt Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Replace the standalone next-prompt Pi extension with a native per-session pi-web service, command path, SSE state, and React suggestion UI.
 
@@ -9,6 +9,8 @@
 **Tech Stack:** Next.js 16, React 19, TypeScript, Pi `ModelRuntime`/`streamSimple`, Node test runner, existing pi-web CSS/UI patterns.
 
 **Spec:** `docs/superpowers/specs/2026-12-07-native-next-prompt.md`
+
+**Execution status:** Completed and verified on 2026-12-07; see README and the native acceptance evidence.
 
 ## Global Constraints
 
@@ -39,12 +41,12 @@
 - Produces: `NextPromptPublicState`, `NextPromptService.getState()`, `generate(): Promise<GenerateResult>`, `setAuto(boolean)`, `setModel(provider?, modelId?)`, `accept(index): string | null`, `invalidate()`, `handleSettled(aborted)`, `dispose()`.
 - Service dependencies: session id, branch reader, current-model reader, `ModelRuntime`, idle reader, and `publish(NextPromptPublicState)`.
 
-- [ ] **Step 1: Port/write failing pure tests** for three clean suggestions, reasoning/preamble filtering, language preservation, 12 messages, 4,000/24,000 characters, tool-name-only transcripts, and empty input.
-- [ ] **Step 2: Run prediction tests and verify RED** on missing native module.
-- [ ] **Step 3: Implement the pure port**, then run prediction tests GREEN.
-- [ ] **Step 4: Write failing service tests** for auto default, manual generation, busy, no model/context, virtual routing, `reasoning:"minimal"`, `maxTokens:240`, every stop reason, stale epoch/idle checks, accept clearing, abort-insensitive providers, and detached settled generation.
-- [ ] **Step 5: Run service tests and verify RED**, then implement the minimal service and re-run all next-prompt tests GREEN.
-- [ ] **Step 6: Commit** `feat: add native next prompt service`.
+- [x] **Step 1: Port/write failing pure tests** for three clean suggestions, reasoning/preamble filtering, language preservation, 12 messages, 4,000/24,000 characters, tool-name-only transcripts, and empty input.
+- [x] **Step 2: Run prediction tests and verify RED** on missing native module.
+- [x] **Step 3: Implement the pure port**, then run prediction tests GREEN.
+- [x] **Step 4: Write failing service tests** for auto default, manual generation, busy, no model/context, virtual routing, `reasoning:"minimal"` with a low-reasoning fallback, `maxTokens:512`, every stop reason, stale epoch/idle checks, accept clearing, abort-insensitive providers, and detached settled generation.
+- [x] **Step 5: Run service tests and verify RED**, then implement the minimal service and re-run all next-prompt tests GREEN.
+- [x] **Step 6: Commit** `feat: add native next prompt service`.
 
 ### Task 2: Wrapper Commands, Lifecycle, Snapshots, and Events
 
@@ -56,11 +58,11 @@
 - Consumes: Task 1 service.
 - Produces: `{type:"next_prompt", action:"generate"|"auto"|"off"|"status"|"model"|"accept", provider?, modelId?, index?}`; `{type:"next_prompt_state", state:NextPromptPublicState}`; `runGetState().nextPrompt`; accept response `{text:string|null}`.
 
-- [ ] **Step 1: Write failing wrapper/event tests** for command-rule metadata, no extension wait/history write, all actions, model-not-found errors, accept response, event pass-through, snapshot restore, non-blocking settled, and invalidation on prompt/steer/follow-up/bash/fork/clone/tree/shutdown/destroy.
-- [ ] **Step 2: Run the new tests and verify RED** on missing command/event/state integration.
-- [ ] **Step 3: Implement thin wrapper wiring** and typed event/command records; emit native state through the existing bus and await no prediction inside SDK event dispatch.
-- [ ] **Step 4: Run next-prompt + existing wrapper/event tests and verify GREEN.**
-- [ ] **Step 5: Commit** `feat: wire native next prompt sessions`.
+- [x] **Step 1: Write failing wrapper/event tests** for command-rule metadata, no extension wait/history write, all actions, model-not-found errors, accept response, event pass-through, snapshot restore, non-blocking settled, and invalidation on prompt/steer/follow-up/bash/fork/clone/tree/shutdown/destroy.
+- [x] **Step 2: Run the new tests and verify RED** on missing command/event/state integration.
+- [x] **Step 3: Implement thin wrapper wiring** and typed event/command records; emit native state through the existing bus and await no prediction inside SDK event dispatch.
+- [x] **Step 4: Run next-prompt + existing wrapper/event tests and verify GREEN.**
+- [x] **Step 5: Commit** `feat: wire native next prompt sessions`.
 
 ### Task 3: Browser State and Native Slash Routing
 
@@ -72,11 +74,11 @@
 - Consumes: Task 2 snapshots/events/commands.
 - Produces: hook `nextPrompt` state and `handleNextPromptCommand(text): Promise<{handled:boolean}>`; optional `onNextPromptCommand` option; native `/next` palette entry.
 
-- [ ] **Step 1: Write failing tests** for initial/snapshot state, SSE updates, stale-session event rejection, generate/auto/off/status/model actions, exact `/next` parsing, and routing before built-in/extension handling.
-- [ ] **Step 2: Run the tests and verify RED** on missing state/routing.
-- [ ] **Step 3: Implement hook state/actions and parser integration**; `/next model` without an argument opens native picker state, while `default` and explicit provider/model call the server.
-- [ ] **Step 4: Re-run hook/parser and existing command tests GREEN.**
-- [ ] **Step 5: Commit** `feat: route native next prompt commands`.
+- [x] **Step 1: Write failing tests** for initial/snapshot state, SSE updates, stale-session event rejection, generate/auto/off/status/model actions, exact `/next` parsing, and routing before built-in/extension handling.
+- [x] **Step 2: Run the tests and verify RED** on missing state/routing.
+- [x] **Step 3: Implement hook state/actions and parser integration**; `/next model` without an argument opens native picker state, while `default` and explicit provider/model call the server.
+- [x] **Step 4: Re-run hook/parser and existing command tests GREEN.**
+- [x] **Step 5: Commit** `feat: route native next prompt commands`.
 
 ### Task 4: Native Suggestion Component and Compatibility Removal
 
@@ -89,11 +91,11 @@
 - Consumes: hook state/actions and `ChatInputHandle.setText()`.
 - Produces: native above-editor suggestions and model picker; generic extension statuses remain in the footer.
 
-- [ ] **Step 1: Write failing component/source tests** for up to three buttons, full title/aria text, 320px ellipsis, 44px coarse target, model picker, click accept → response text → `setText`, no auto-submit, and no command-status partition/footer duplication.
-- [ ] **Step 2: Run component tests and verify RED** on missing native component/integration.
-- [ ] **Step 3: Implement the component and ChatWindow/ChatInput wiring**, remove only the temporary next-prompt compatibility partition, and scope compact CSS to the native component.
-- [ ] **Step 4: Run component tests, typecheck, and ESLint; verify GREEN.**
-- [ ] **Step 5: Commit** `feat: add native next prompt suggestions ui`.
+- [x] **Step 1: Write failing component/source tests** for up to three buttons, full title/aria text, 320px ellipsis, 44px coarse target, model picker, click accept → response text → `setText`, no auto-submit, and no command-status partition/footer duplication.
+- [x] **Step 2: Run component tests and verify RED** on missing native component/integration.
+- [x] **Step 3: Implement the component and ChatWindow/ChatInput wiring**, remove only the temporary next-prompt compatibility partition, and scope compact CSS to the native component.
+- [x] **Step 4: Run component tests, typecheck, and ESLint; verify GREEN.**
+- [x] **Step 5: Commit** `feat: add native next prompt suggestions ui`.
 
 ### Task 5: Migration, Browser Acceptance, and Documentation
 
@@ -106,8 +108,8 @@
 - Consumes: all previous tasks.
 - Produces: native-only installation and reproducible acceptance evidence.
 
-- [ ] **Step 1: Add a failing isolated-browser acceptance script** covering automatic/manual generation, auto/off/status/model, draft preservation, click-to-edit/no auto-send, reconnect, stale session switching, narrow/touch layout, and unrelated extension statuses.
-- [ ] **Step 2: Run against an isolated pi-web port and confirm any missing integration fails for the expected reason; complete it with regression tests.**
-- [ ] **Step 3: Run targeted tests, `npm run build`, typecheck, and ESLint; record exact results and unrelated baseline failures separately.**
-- [ ] **Step 4: Remove the standalone package/settings entry after native acceptance**, verify no duplicate model requests or extension command statuses, and document the native behavior.
-- [ ] **Step 5: Commit** `docs: document native next prompt`.
+- [x] **Step 1: Add a failing isolated-browser acceptance script** covering automatic/manual generation, auto/off/status/model, draft preservation, click-to-edit/no auto-send, reconnect, stale session switching, narrow/touch layout, and unrelated extension statuses.
+- [x] **Step 2: Run against an isolated pi-web port and confirm any missing integration fails for the expected reason; complete it with regression tests.**
+- [x] **Step 3: Run targeted tests, `npm run build`, typecheck, and ESLint; record exact results and unrelated baseline failures separately.**
+- [x] **Step 4: Remove the standalone package/settings entry after native acceptance**, verify no duplicate model requests or extension command statuses, and document the native behavior.
+- [x] **Step 5: Commit** `docs: document native next prompt`.

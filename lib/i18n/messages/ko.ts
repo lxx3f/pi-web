@@ -959,6 +959,7 @@ export const koLocale: LocalePlugin = {
     "chat.commandCopy": "마지막 어시스턴트 답변 복사",
     "chat.commandClone": "현재 브랜치를 새 세션으로 클론",
     "chat.commandSide": "현재 대화 맥락을 가져와 사이드 채팅 열기",
+    "chat.commandNext": "다음 프롬프트 제안 예측 및 표시",
     "chat.compacted": "압축 완료",
     "chat.imageNotSupportedTitle": "이미지를 지원하지 않는 모델입니다",
     "chat.imageNotSupportedBody": "선택된 모델({model})은 이미지 입력을 받지 않으므로 첨부한 이미지가 무시될 수 있습니다.",

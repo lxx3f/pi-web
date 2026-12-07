@@ -1,5 +1,5 @@
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
-import type { Model } from "@earendil-works/pi-ai";
+import type { Api, Model } from "@earendil-works/pi-ai";
 import type { PiWebAgentEvent, ServerAgentEvent } from "./agent-events";
 import { getAgentDir, SessionManager, type AgentSessionEvent, type ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -147,6 +147,8 @@ type AgentSessionWrapperOptions = {
   deferredStartupModel?: StartupModelTarget;
   /** Test/integration override; production creates one native service per wrapper. */
   nextPromptService?: NextPromptService;
+  /** Chat-only and direct subagent wrappers do not own a user-facing next-prompt composer. */
+  nextPromptEnabled?: boolean;
 };
 
 type StartupModelTarget = { provider: string; id: string; thinkingLevel?: string };
@@ -429,6 +431,8 @@ export class AgentSessionWrapper {
   private lastCommandType: string | null = null;
   private lastCommandAt: number | null = null;
   private readonly nextPrompt: NextPromptService;
+  private readonly nextPromptEnabled: boolean;
+  private nextPromptSettledTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     public readonly inner: AgentSessionLike,
@@ -463,10 +467,11 @@ export class AgentSessionWrapper {
     this.deferredStartupModel = options.deferredStartupModel ?? null;
     this.builtOnModel = inner.model && `${inner.model.provider}/${inner.model.id}`;
     this.builtOnThinkingLevel = inner.agent?.state?.thinkingLevel;
+    this.nextPromptEnabled = options.nextPromptEnabled ?? true;
     this.nextPrompt = options.nextPromptService ?? new NextPromptService({
       sessionId: this.sessionId,
       getEntries: () => this.inner.sessionManager.getBranch(),
-      getCurrentModel: () => this.inner.model as Model<any> | undefined,
+      getCurrentModel: () => this.inner.model as Model<Api> | undefined,
       modelRuntime: this.inner.modelRuntime as ModelRuntime,
       isIdle: () => !this.isRunning(),
       publish: (state) => this.emitPiWeb({ type: "next_prompt_state", state }),
@@ -748,7 +753,18 @@ export class AgentSessionWrapper {
             : liveEvent,
       );
       if (event.type === "message_end") this.announceUserMessageEntry(event.message);
-      if (event.type === "agent_settled") this.nextPrompt.handleSettled(event.aborted === true);
+      if (event.type === "agent_settled") {
+        const aborted = event.aborted === true;
+        // The SDK emits agent_settled before runPrompt releases its admission
+        // count. Defer past that promise continuation so isIdle() is meaningful.
+        if (this.nextPromptSettledTimer) clearTimeout(this.nextPromptSettledTimer);
+        this.nextPromptSettledTimer = setTimeout(() => {
+          this.nextPromptSettledTimer = null;
+          if (this._alive && this.nextPromptEnabled && !this.isRunning() && !hasUnsettledSubagentRun(this.sessionId)) {
+            this.nextPrompt.handleSettled(aborted);
+          }
+        }, 0);
+      }
       if (event.type === "agent_settled") this.notifyAgentRunCompleteIfIdle();
       this.checkExtensionShutdown();
     });
@@ -2036,11 +2052,14 @@ export class AgentSessionWrapper {
 
   private async runNextPromptCommand(command: NextPromptCommand): Promise<unknown> {
     switch (command.action) {
-      case "generate": return await this.nextPrompt.generate();
+      case "generate": return this.nextPrompt.generate();
       case "auto": this.nextPrompt.setAuto(true); return this.nextPrompt.getState();
       case "off": this.nextPrompt.setAuto(false); return this.nextPrompt.getState();
       case "status": return this.nextPrompt.getState();
-      case "model": return this.nextPrompt.setModel(command.provider, command.modelId);
+      case "model": {
+        const result = await this.nextPrompt.setModel(command.provider, command.modelId);
+        return { ...this.nextPrompt.getState(), ...result };
+      }
       case "accept": return { text: this.nextPrompt.accept(command.index ?? 0) };
     }
   }
@@ -2272,6 +2291,8 @@ export class AgentSessionWrapper {
     if (!this._alive) return;
     this._alive = false;
     this.nextPrompt.dispose();
+    if (this.nextPromptSettledTimer) clearTimeout(this.nextPromptSettledTimer);
+    this.nextPromptSettledTimer = null;
     this.closingAt ??= Date.now();
     this.disposeMcpHost();
     // Tell attached SSE listeners to drop this instance so the browser

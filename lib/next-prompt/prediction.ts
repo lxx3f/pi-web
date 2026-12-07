@@ -93,7 +93,7 @@ export function cleanSuggestions(raw: string): string[] {
   for (const line of value.split(/\r?\n/)) {
     if (/^(?:explanation|说明|解释)\s*[:：]/i.test(line.trim())) continue;
     const suggestion = cleanSuggestion(line.replace(/^\s*(?:\d+[.)]|[-*•])\s+/, ""));
-    if (!suggestion || seen.has(suggestion)) continue;
+    if (!suggestion || suggestion.length > 240 || seen.has(suggestion)) continue;
     seen.add(suggestion);
     suggestions.push(suggestion);
   }
