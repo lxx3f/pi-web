@@ -20,6 +20,7 @@ export class SchedulerService {
   private readonly clock: SchedulerClock;
   private started = false;
   private timer: unknown;
+  private timerDueAt: number | undefined;
   private ticking = false;
 
   constructor(options: { store: SchedulerStore; adapter: SchedulerSessionAdapter; clock?: SchedulerClock }) {
@@ -43,6 +44,7 @@ export class SchedulerService {
     this.started = false;
     if (this.timer !== undefined) this.clock.clearTimeout(this.timer);
     this.timer = undefined;
+    this.timerDueAt = undefined;
     await this.adapter.dispose?.();
   }
 
@@ -107,6 +109,12 @@ export class SchedulerService {
     this.ticking = true;
     try {
       const now = this.clock.now();
+      // A timer that wakes long after its scheduled deadline indicates sleep or
+      // a suspended process. Advance missed work before considering dispatch;
+      // ordinary event-loop delays still run a due prompt normally.
+      if (this.timerDueAt !== undefined && now.getTime() - this.timerDueAt > MAX_TIMER_DELAY) {
+        this.recoverMissed(now);
+      }
       const jobs = this.store.getState().jobs;
       for (const job of jobs) {
         if (!job.enabled || !job.nextRunAt) continue;
@@ -124,6 +132,29 @@ export class SchedulerService {
       this.ticking = false;
       this.scheduleTimer();
     }
+  }
+
+  private recoverMissed(now: Date): void {
+    this.store.update((state) => {
+      for (const job of state.jobs) {
+        if (!job.enabled || !job.nextRunAt) continue;
+        if (job.pendingExecution) {
+          if (job.kind === "cron" && new Date(job.nextRunAt).getTime() < now.getTime()) this.skipDueInState(state, job, now);
+          continue;
+        }
+        if (new Date(job.nextRunAt).getTime() >= now.getTime()) continue;
+        if (job.kind === "once") {
+          job.enabled = false;
+          job.nextRunAt = undefined;
+          job.lastStatus = "missed";
+          job.lastRunAt = now.toISOString();
+          state.executions.push(this.execution(job, "missed", job.dueAt ?? now.toISOString()));
+        } else {
+          this.advanceCron(job, now, state);
+        }
+      }
+      this.trimExecutions(state);
+    });
   }
 
   private recover(): void {
@@ -175,6 +206,7 @@ export class SchedulerService {
         current.nextRunAt = nextCronRun(current.cron ?? "", current.timeZone, new Date(dueAt)) ?? undefined;
       }
       state.executions.push(execution);
+      this.trimExecutions(state);
     });
     const current = this.store.getState().jobs.find((item) => item.id === job.id);
     if (!current?.pendingExecution || current.pendingExecution.id !== execution.id) return undefined;
@@ -184,28 +216,32 @@ export class SchedulerService {
       this.store.update((state) => {
         const item = state.executions.find((entry) => entry.id === execution.id);
         const owner = state.jobs.find((entry) => entry.id === job.id);
-        if (!item || !owner || owner.pendingExecution?.id !== execution.id) return;
+        if (!item || item.status === "cancelled" || (owner && owner.pendingExecution?.id !== execution.id)) return;
         item.status = "completed";
         item.startedAt ??= this.clock.now().toISOString();
         item.finishedAt = this.clock.now().toISOString();
         item.sessionId = result.sessionId;
-        owner.pendingExecution = undefined;
-        owner.lastRunAt = item.finishedAt;
-        owner.lastStatus = "completed";
-        owner.lastError = undefined;
+        if (owner) {
+          owner.pendingExecution = undefined;
+          owner.lastRunAt = item.finishedAt;
+          owner.lastStatus = "completed";
+          owner.lastError = undefined;
+        }
       });
     } catch (error) {
       this.store.update((state) => {
         const item = state.executions.find((entry) => entry.id === execution.id);
         const owner = state.jobs.find((entry) => entry.id === job.id);
-        if (!item || !owner || owner.pendingExecution?.id !== execution.id) return;
+        if (!item || item.status === "cancelled" || (owner && owner.pendingExecution?.id !== execution.id)) return;
         item.status = "failed";
         item.finishedAt = this.clock.now().toISOString();
         item.error = error instanceof Error ? error.message : String(error);
-        owner.pendingExecution = undefined;
-        owner.lastRunAt = item.finishedAt;
-        owner.lastStatus = "failed";
-        owner.lastError = item.error;
+        if (owner) {
+          owner.pendingExecution = undefined;
+          owner.lastRunAt = item.finishedAt;
+          owner.lastStatus = "failed";
+          owner.lastError = item.error;
+        }
       });
     }
     return this.store.getState().executions.find((item) => item.id === execution.id);
@@ -214,17 +250,23 @@ export class SchedulerService {
   private skipDue(job: ScheduleJob, now: Date): void {
     this.store.update((state) => {
       const current = state.jobs.find((item) => item.id === job.id);
-      if (!current?.pendingExecution) return;
-      current.skippedCount += 1;
-      current.lastStatus = "skipped";
-      if (current.kind === "cron") current.nextRunAt = nextCronRun(current.cron ?? "", current.timeZone, now) ?? undefined;
-      else current.nextRunAt = undefined;
-      state.executions.push(this.execution(current, "skipped", job.nextRunAt ?? now.toISOString()));
-      this.trimExecutions(state);
+      if (current) this.skipDueInState(state, current, now);
     });
   }
 
-  private advanceCron(job: ScheduleJob, now: Date, state: ScheduleState): void {
+  private skipDueInState(state: ScheduleState, current: ScheduleJob, now: Date): void {
+    if (!current.pendingExecution || current.kind === "once") return;
+    const dueAt = current.nextRunAt ?? now.toISOString();
+    const skipped = current.kind === "cron" ? this.advanceCron(current, now, state) : 1;
+    if (current.kind !== "cron") current.nextRunAt = undefined;
+    if (skipped > 0) {
+      current.lastStatus = "skipped";
+      state.executions.push(this.execution(current, "skipped", dueAt));
+    }
+    this.trimExecutions(state);
+  }
+
+  private advanceCron(job: ScheduleJob, now: Date, state: ScheduleState): number {
     let cursor = job.nextRunAt;
     let skipped = 0;
     while (cursor && new Date(cursor).getTime() <= now.getTime() && skipped < MAX_CRON_ADVANCE) {
@@ -238,14 +280,22 @@ export class SchedulerService {
     job.nextRunAt = cursor;
     if (skipped) job.lastStatus = "skipped";
     this.trimExecutions(state);
+    return skipped;
   }
 
   private cancelPending(state: ScheduleState, job: ScheduleJob): void {
     if (!job.pendingExecution) return;
-    const execution = state.executions.find((item) => item.id === job.pendingExecution?.id);
-    if (execution?.status === "queued") {
-      execution.status = "cancelled";
-      execution.finishedAt = this.clock.now().toISOString();
+    const executionId = job.pendingExecution.id;
+    const execution = state.executions.find((item) => item.id === executionId);
+    const cancelledBeforeAdmission = this.adapter.cancel?.(executionId) ?? false;
+    // A running/submitted prompt belongs to the target session and cannot be
+    // withdrawn. Queued or still-starting submissions can be cancelled safely.
+    if (execution?.status === "queued" || cancelledBeforeAdmission) {
+      if (execution) {
+        execution.status = "cancelled";
+        execution.finishedAt = this.clock.now().toISOString();
+      }
+      job.lastStatus = "cancelled";
       job.pendingExecution = undefined;
     }
   }
@@ -277,6 +327,7 @@ export class SchedulerService {
       .filter((time) => Number.isFinite(time))
       .sort((a, b) => a - b)[0];
     const delay = next === undefined ? MAX_TIMER_DELAY : Math.max(0, Math.min(MAX_TIMER_DELAY, next - now));
+    this.timerDueAt = now + delay;
     this.timer = this.clock.setTimeout(() => {
       this.timer = undefined;
       void this.tick();

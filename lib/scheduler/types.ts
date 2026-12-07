@@ -16,14 +16,14 @@ export type ScheduleJob = {
   nextRunAt?: string;
   pendingExecution?: { id: string; dueAt: string };
   lastRunAt?: string;
-  lastStatus?: "completed" | "failed" | "missed" | "skipped";
+  lastStatus?: "completed" | "failed" | "missed" | "skipped" | "cancelled";
   lastError?: string;
   skippedCount: number;
   createdAt: string;
   updatedAt: string;
 };
 
-export type ScheduleJobInput = Omit<ScheduleJob, "id" | "createdAt" | "updatedAt" | "nextRunAt" | "pendingExecution" | "lastRunAt" | "lastStatus" | "lastError" | "skippedCount">;
+export type ScheduleJobInput = Omit<ScheduleJob, "id" | "name" | "createdAt" | "updatedAt" | "nextRunAt" | "pendingExecution" | "lastRunAt" | "lastStatus" | "lastError" | "skippedCount"> & { name?: string };
 
 export type ScheduleExecutionStatus = "queued" | "running" | "completed" | "failed" | "missed" | "skipped" | "cancelled";
 
@@ -54,5 +54,7 @@ export type SchedulerState = ScheduleState;
 
 export type SchedulerAdapter = {
   submit(job: ScheduleJob, execution: ScheduleExecution): Promise<{ sessionId?: string }>;
+  /** Cancel only before prompt admission; an already submitted prompt remains owned by the session. */
+  cancel?(executionId: string): boolean;
   dispose?(): Promise<void>;
 };

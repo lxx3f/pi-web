@@ -75,6 +75,8 @@ type SdkEvent<T extends AgentSessionEvent["type"]> = Extract<AgentSessionEvent, 
  */
 type ParkedPrompt = {
   message: string;
+  /** Optional scheduler correlation id; ordinary composer prompts omit it. */
+  promptId?: string;
   images?: Array<{ type: "image"; data: string; mimeType: string }>;
   /** The composer's steer / followUp; undefined: sent as a fresh prompt, parked as steer (the TUI's Enter). */
   streamingBehavior?: "steer" | "followUp";
@@ -366,6 +368,8 @@ export class AgentSessionWrapper {
   private arrivingPromptCount = 0;
   // Prompts waiting for the running compaction to finish (ParkedPrompt above).
   private parkedDuringCompaction: ParkedPrompt[] = [];
+  /** Correlated parked prompts that joined an already active run. */
+  private parkedPromptIdsAwaitingRun = new Set<string>();
   private activeMutatingCommands = 0;
   private sessionReplacement: "fork" | "clone" | null = null;
   private agentRunNeedsCompletion = false;
@@ -752,6 +756,11 @@ export class AgentSessionWrapper {
           : liveEvent.type === "agent_settled" ? this.withSubagentsActive(liveEvent)
             : liveEvent,
       );
+      if (event.type === "agent_settled" && this.parkedPromptIdsAwaitingRun.size > 0) {
+        const promptIds = [...this.parkedPromptIdsAwaitingRun];
+        this.parkedPromptIdsAwaitingRun.clear();
+        for (const promptId of promptIds) this.emit(this.promptDoneEvent(promptId));
+      }
       if (event.type === "message_end") this.announceUserMessageEntry(event.message);
       if (event.type === "agent_settled") {
         const aborted = event.aborted === true;
@@ -881,8 +890,8 @@ export class AgentSessionWrapper {
    * `prompt_done`, saying `aborted` when the prompt's run was stopped rather than finished, and
    * `subagentsActive` while a subagent under this session can still start another run here.
    */
-  private promptDoneEvent(): Extract<PiWebAgentEvent, { type: "prompt_done" }> {
-    return this.withSubagentsActive({ type: "prompt_done", ...(this.lastRunAborted ? { aborted: true as const } : {}) });
+  private promptDoneEvent(promptId?: string): Extract<PiWebAgentEvent, { type: "prompt_done" }> {
+    return this.withSubagentsActive({ type: "prompt_done", ...(promptId ? { promptId } : {}), ...(this.lastRunAborted ? { aborted: true as const } : {}) });
   }
 
   /** The end of a run of this session's, marked when its subagents keep the task going: no chime yet. */
@@ -929,8 +938,12 @@ export class AgentSessionWrapper {
     this.parkedDuringCompaction = [];
     for (const entry of parked) entry.settle();
     this.emitQueueUpdate();
-    // A plain prompt's client waits for prompt_done; nothing ran.
+    // A plain prompt's client waits for prompt_done; nothing ran. Keep the
+    // legacy uncorrelated event and also settle each scheduler submission.
     if (parked.some((entry) => entry.streamingBehavior === undefined)) this.emitPiWeb({ type: "prompt_done", aborted: true });
+    for (const entry of parked) {
+      if (entry.promptId) this.emit({ ...this.promptDoneEvent(entry.promptId), aborted: true });
+    }
     const images = parked.flatMap((entry) => entry.images ?? []).map(({ data, mimeType }) => ({ data, mimeType }));
     return { ...this.parkedQueueMessages(parked), ...(images.length ? { images } : {}) };
   }
@@ -995,17 +1008,21 @@ export class AgentSessionWrapper {
     }
     entry.settle();
     if (failure !== undefined) {
+      if (entry.promptId) this.parkedPromptIdsAwaitingRun.delete(entry.promptId);
       // Refused unsent: keep it as a queue row for Recall or the next compaction end, as the TUI's restoreQueue().
       if (disposition === undefined) this.parkDuringCompaction(entry);
       this.emitPiWeb({
         type: "prompt_error",
+        ...(entry.promptId ? { promptId: entry.promptId } : {}),
         errorMessage: failure instanceof Error ? failure.message : String(failure),
       });
     }
     // The client of a plain prompt waits for prompt_done; the delivery that started
-    // the run sends it when that run ends, one that joined a run rides that run's.
+    // the run sends it when that run ends. A correlated prompt that joined an
+    // existing run is settled by that run's agent_settled event below.
+    if (disposition === "queued" && entry.promptId) this.parkedPromptIdsAwaitingRun.add(entry.promptId);
     if (disposition === "started" || (disposition !== "queued" && entry.streamingBehavior === undefined)) {
-      this.emit(this.promptDoneEvent());
+      this.emit(this.promptDoneEvent(entry.promptId));
     }
   }
 
@@ -1853,6 +1870,7 @@ export class AgentSessionWrapper {
       this.ui.renewExtensionUiStop();
       const promptImages = command.images as Array<{ type: "image"; data: string; mimeType: string }> | undefined;
       const streamingBehavior = command.streamingBehavior as "steer" | "followUp" | undefined;
+      const promptId = typeof command.promptId === "string" ? command.promptId : undefined;
       let preflightAccepted = false;
       let preflightSettled = false;
       let promptSettled = false;
@@ -1930,7 +1948,7 @@ export class AgentSessionWrapper {
         released = true;
         acceptPreflight();
         finishPrompt();
-        if (!streamingBehavior) this.emit(this.promptDoneEvent());
+        if (!streamingBehavior) this.emit(this.promptDoneEvent(promptId));
       };
       const runPrompt = () => this.inner.prompt(promptMessage, {
         ...(promptImages?.length ? { images: promptImages } : {}),
@@ -1963,7 +1981,7 @@ export class AgentSessionWrapper {
         const continuation = this.waitForCompactionContinuation();
         if (continuation) await continuation;
         finishPrompt();
-        if (!streamingBehavior && !released) this.emit(this.promptDoneEvent());
+        if (!streamingBehavior && !released) this.emit(this.promptDoneEvent(promptId));
       }, (error) => {
         // pi's SDK refuses prompts while a manual compaction runs. Park the
         // submission and flush it at compaction end (the TUI's
@@ -1974,6 +1992,7 @@ export class AgentSessionWrapper {
         if (!preflightAccepted && isCompactionInProgressError(error)) {
           this.parkDuringCompaction({
             message: promptMessage,
+            promptId,
             images: promptImages,
             streamingBehavior,
             settle: finishPrompt,
@@ -1992,9 +2011,10 @@ export class AgentSessionWrapper {
         if (preflightAccepted) {
           this.emitPiWeb({
             type: "prompt_error",
+            ...(promptId ? { promptId } : {}),
             errorMessage: error instanceof Error ? error.message : String(error),
           });
-          if (!streamingBehavior && !released) this.emit(this.promptDoneEvent());
+          if (!streamingBehavior && !released) this.emit(this.promptDoneEvent(promptId));
         }
       }).catch((error) => {
         console.error(

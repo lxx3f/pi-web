@@ -25,6 +25,17 @@ test("scheduler manager lists status and uses pause/resume/delete actions", () =
   assert.match(source, /setInterval/);
 });
 
+test("shows final one-shot status, pending state, and the target session", () => {
+  assert.match(source, /function jobStatus/);
+  assert.match(source, /job\.pendingExecution\) return t\("scheduler\.running"\)/);
+  assert.match(source, /job\.kind === "once" && job\.lastStatus/);
+  assert.match(source, /job\.kind === "cron" \|\| \(job\.enabled && !job\.lastStatus\)/);
+  assert.doesNotMatch(source, /job\.kind === "cron" && !job\.lastStatus/);
+  assert.match(source, /function sessionLabel/);
+  assert.match(source, /sessionLabel\(sessions, job\.sessionId\)/);
+  assert.doesNotMatch(source, /cwd: session\.cwd/);
+});
+
 test("app shell has a scheduler entry and renders the manager", () => {
   assert.match(shell, /SchedulerManager/);
   assert.match(shell, /schedulerOpen/);

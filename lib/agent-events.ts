@@ -111,8 +111,8 @@ export type PiWebAgentEvent =
   | { type: "session_ended"; sessionId: string }
   | { type: "session_shutdown" }
   /** A prompt sent through the wrapper settled; `subagentsActive` while a subagent may still run here. */
-  | { type: "prompt_done"; aborted?: true; subagentsActive?: true }
-  | { type: "prompt_error"; errorMessage: string }
+  | { type: "prompt_done"; promptId?: string; aborted?: true; subagentsActive?: true }
+  | { type: "prompt_error"; promptId?: string; errorMessage: string }
   | { type: "extension_error"; extensionPath: string; event: string; error: string }
   /** The entry pi appended for the user message just delivered (#1746). */
   | { type: "user_message_entry"; entryId: string; timestamp: unknown }

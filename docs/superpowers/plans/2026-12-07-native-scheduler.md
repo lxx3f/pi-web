@@ -42,7 +42,7 @@
 - [x] **Step 2: Run tests and verify RED** with `node --experimental-strip-types --test lib/scheduler/store.test.mjs lib/scheduler/cron.test.mjs`; expect missing modules/exports.
 - [x] **Step 3: Implement the minimal model/store/cron helpers** and add `croner`; writes use temp-file + rename and all public times are ISO strings.
 - [x] **Step 4: Re-run tests and verify GREEN**, including no silent overwrite of malformed state.
-- [ ] **Step 5: Commit** `feat: add persistent scheduler job model`.
+- [x] **Step 5: Commit** `feat: add persistent scheduler job model`.
 
 ### Task 2: Scheduler Lifecycle and Execution Rules
 
@@ -58,7 +58,7 @@
 - [x] **Step 2: Run `node --experimental-strip-types --test lib/scheduler/service.test.mjs` and verify RED** on missing service behavior.
 - [x] **Step 3: Implement `SchedulerService`** with injected clock/timer/adapter, one owner timer, execution ids, atomic transitions, and bounded cron advancement.
 - [x] **Step 4: Re-run all scheduler tests and verify GREEN**; assert no due job submits twice across stop/start.
-- [ ] **Step 5: Commit** `feat: implement scheduler lifecycle and recovery`.
+- [x] **Step 5: Commit** `feat: implement scheduler lifecycle and recovery`.
 
 ### Task 3: Existing-Session Adapter and Server Startup
 
@@ -75,7 +75,7 @@
 - [x] **Step 2: Run the new tests and verify RED** on missing adapter/startup hooks.
 - [x] **Step 3: Implement the adapter and singleton startup** keyed by cwd + `PI_WEB_CONFIG_ROOT`; register shutdown cleanup without starting timers during build.
 - [x] **Step 4: Run scheduler + existing rpc lifecycle tests and verify GREEN** (scheduler 19/19; six pre-existing rpc shutdown expectations still require native next-prompt event updates).
-- [ ] **Step 5: Commit** `feat: connect scheduler to pi sessions`.
+- [x] **Step 5: Commit** `feat: connect scheduler to pi sessions`.
 
 ### Task 4: Scheduler HTTP API
 
@@ -91,7 +91,7 @@
 - [x] **Step 2: Run both route test files and verify RED** on missing routes.
 - [x] **Step 3: Implement thin routes** using existing auth/error response conventions; PATCH accepts enabled state only.
 - [x] **Step 4: Re-run route and scheduler tests and verify GREEN.**
-- [ ] **Step 5: Commit** `feat: add scheduler management api`.
+- [x] **Step 5: Commit** `feat: add scheduler management api`.
 
 ### Task 5: WebUI Scheduler Manager
 
@@ -107,7 +107,7 @@
 - [x] **Step 2: Run the component test and verify RED** on missing manager/integration.
 - [x] **Step 3: Implement the manager and sidebar entry** using existing dialog/panel, localization, and session-list patterns; refresh after mutations and poll only while open.
 - [x] **Step 4: Run component tests, typecheck, and ESLint; verify GREEN.**
-- [ ] **Step 5: Commit** `feat: add scheduler manager ui`.
+- [x] **Step 5: Commit** `feat: add scheduler manager ui`.
 
 ### Task 6: End-to-End Verification and Documentation
 
@@ -120,8 +120,15 @@
 - Consumes: all previous tasks.
 - Produces: documented scheduler behavior and reproducible acceptance evidence.
 
-- [ ] **Step 1: Add a failing browser acceptance script** for a short one-shot in an existing session, busy queue, pause/resume/delete, restart recovery, and downtime-missed behavior.
-- [ ] **Step 2: Run against an isolated pi-web port and confirm the unintegrated path fails for the expected reason.**
-- [ ] **Step 3: Complete any missing integration revealed by the browser run**, retaining the automated tests as the primary regression gate.
-- [ ] **Step 4: Run targeted tests, `npm run build`, typecheck, and ESLint; record exact results and unrelated baseline failures separately.**
-- [ ] **Step 5: Document storage, timezone, missed-job, single-process limitations and commit** `docs: document native scheduler`.
+- [x] **Step 1: Add a failing browser acceptance script** for a short one-shot in an existing session, busy queue, pause/resume/delete, restart recovery, and downtime-missed behavior.
+- [x] **Step 2: Run against an isolated pi-web port and confirm the unintegrated path fails for the expected reason.**
+- [x] **Step 3: Complete any missing integration revealed by the browser run**, retaining the automated tests as the primary regression gate.
+- [x] **Step 4: Run targeted tests, `npm run build`, typecheck, and ESLint; record exact results and unrelated baseline failures separately.**
+- [x] **Step 5: Document storage, timezone, missed-job, single-process limitations and commit** `docs: document native scheduler`.
+
+## Final verification
+
+- Scheduler/API/UI/compaction/RPC targeted suite: 105/105 before the final once-pending regression; final scheduler/API/UI/compaction suite: 33/33.
+- `npm run build` and `npx tsc --noEmit --pretty false`: passed.
+- Isolated browser acceptance on port 30142: one-shot completed in the selected existing session; cron pause/resume passed; mobile width 390 had no overflow; temporary jobs were deleted.
+- Full `npm test` retains unrelated pre-existing Windows ESM/MCP baseline failures; no upstream PR was created.

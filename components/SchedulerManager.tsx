@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { SessionInfo } from "@/lib/types";
 import type { ScheduleJob, ScheduleState } from "@/lib/scheduler/types";
 import { useI18n } from "@/hooks/useI18n";
+import type { Translate } from "@/lib/i18n/types";
 
 type Props = { sessions: SessionInfo[]; onClose: () => void };
 type FormState = { name: string; prompt: string; sessionId: string; kind: "once" | "cron"; dueAt: string; cron: string; timeZone: string };
@@ -18,6 +19,23 @@ function localDateTimeValue() {
 }
 function jobLabel(job: ScheduleJob) {
   return job.name || job.prompt.slice(0, 60);
+}
+function lastStatusLabel(status: NonNullable<ScheduleJob["lastStatus"]>, t: Translate) {
+  if (status === "completed") return t("scheduler.completed");
+  if (status === "failed") return t("scheduler.failed");
+  if (status === "cancelled") return t("scheduler.cancelled");
+  if (status === "missed") return t("scheduler.missed");
+  if (status === "skipped") return t("scheduler.skippedStatus");
+  return t("scheduler.enabled");
+}
+function jobStatus(job: ScheduleJob, t: Translate) {
+  if (job.pendingExecution) return t("scheduler.running");
+  if (job.kind === "once" && job.lastStatus) return lastStatusLabel(job.lastStatus, t);
+  return job.enabled ? (job.lastStatus ? lastStatusLabel(job.lastStatus, t) : t("scheduler.enabled")) : t("scheduler.paused");
+}
+function sessionLabel(sessions: SessionInfo[], sessionId: string) {
+  const session = sessions.find((session) => session.id === sessionId);
+  return session?.name || sessionId;
 }
 
 export function SchedulerManager({ sessions, onClose }: Props) {
@@ -64,7 +82,7 @@ export function SchedulerManager({ sessions, onClose }: Props) {
       const response = await fetch("/api/schedules", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: form.name.trim() || undefined, prompt: form.prompt.trim(), sessionId: session.id, cwd: session.cwd,
+          name: form.name.trim() || undefined, prompt: form.prompt.trim(), sessionId: session.id,
           kind: form.kind, timeZone: form.timeZone,
           ...(form.kind === "once" ? { dueAt: new Date(form.dueAt).toISOString() } : { cron: form.cron.trim() }),
         }),
@@ -131,10 +149,10 @@ export function SchedulerManager({ sessions, onClose }: Props) {
         <div className="scheduler-jobs">
           {jobs.length === 0 ? <p className="scheduler-empty">{t("scheduler.empty")}</p> : jobs.map((job) => (
             <article className="scheduler-job" key={job.id}>
-              <div className="scheduler-job-main"><strong>{jobLabel(job)}</strong><span>{job.kind === "once" ? job.dueAt : `${job.cron} · ${job.timeZone}`}</span></div>
-              <div className="scheduler-job-meta"><span>{job.enabled ? (job.lastStatus || "enabled") : "paused"}</span><span>{job.nextRunAt ? new Date(job.nextRunAt).toLocaleString() : "—"}</span>{job.skippedCount > 0 && <span>{t("scheduler.skipped", { count: job.skippedCount })}</span>}</div>
+              <div className="scheduler-job-main"><strong>{jobLabel(job)}</strong><span>{job.kind === "once" ? job.dueAt : `${job.cron} · ${job.timeZone}`}</span><span>{sessionLabel(sessions, job.sessionId)}</span></div>
+              <div className="scheduler-job-meta"><span>{jobStatus(job, t)}</span><span>{job.nextRunAt ? new Date(job.nextRunAt).toLocaleString() : "—"}</span>{job.skippedCount > 0 && <span>{t("scheduler.skipped", { count: job.skippedCount })}</span>}</div>
               {job.lastError && <p className="scheduler-error">{job.lastError}</p>}
-              <div className="scheduler-job-actions"><button type="button" onClick={() => void setEnabled(job, !job.enabled)}>{job.enabled ? t("scheduler.pause") : t("scheduler.resume")}</button><button type="button" className="scheduler-danger" onClick={() => void remove(job)}>{t("scheduler.delete")}</button></div>
+              <div className="scheduler-job-actions">{(job.kind === "cron" || (job.enabled && !job.lastStatus)) && <button type="button" onClick={() => void setEnabled(job, !job.enabled)}>{job.enabled ? t("scheduler.pause") : t("scheduler.resume")}</button>}<button type="button" className="scheduler-danger" onClick={() => void remove(job)}>{t("scheduler.delete")}</button></div>
             </article>
           ))}
         </div>

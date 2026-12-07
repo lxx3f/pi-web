@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { errorMessage } from "@/lib/errors";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { startScheduler } from "@/lib/scheduler/instrumentation";
+import { getLiveRpcSession } from "@/lib/rpc-manager";
+import { readSessionHeader, resolveSessionPath } from "@/lib/session-reader";
 import type { ScheduleJobInput } from "@/lib/scheduler/types";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +12,17 @@ async function service() {
   const scheduler = await startScheduler();
   if (!scheduler) throw new Error("Scheduler is unavailable during the build");
   return scheduler;
+}
+
+async function authoritativeCwd(sessionId: unknown): Promise<{ sessionId: string; cwd: string }> {
+  if (typeof sessionId !== "string" || !sessionId.trim()) throw new Error("Session not found");
+  const id = sessionId.trim();
+  const live = getLiveRpcSession(id);
+  if (live) return { sessionId: id, cwd: live.cwd };
+  const filePath = await resolveSessionPath(id);
+  const cwd = filePath ? readSessionHeader(filePath)?.cwd : undefined;
+  if (!cwd) throw new Error("Session not found");
+  return { sessionId: id, cwd };
 }
 
 function failure(error: unknown) {
@@ -36,11 +49,18 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
+  let target: { sessionId: string; cwd: string };
+  try {
+    target = await authoritativeCwd(body.sessionId);
+  } catch (error) {
+    return failure(error);
+  }
   const input = {
     name: body.name,
     prompt: body.prompt,
-    sessionId: body.sessionId,
-    cwd: body.cwd,
+    sessionId: target.sessionId,
+    // cwd is owned by the selected session, never by the browser payload.
+    cwd: target.cwd,
     modelId: body.modelId,
     modelProvider: body.modelProvider,
     kind: body.kind ?? "once",

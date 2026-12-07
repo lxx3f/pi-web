@@ -42,6 +42,11 @@ export function nextRunAt(schedule: ScheduleInput, now = new Date()): string | u
 export function validateScheduleInput<T extends ScheduleInput>(input: T, now = new Date()): T & { nextRunAt?: string } {
   if (input.kind !== "once" && input.kind !== "cron") throw new ScheduleValidationError("Schedule kind must be once or cron");
   if (!input.timeZone?.trim()) throw new ScheduleValidationError("An IANA timezone is required");
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: input.timeZone }).format();
+  } catch {
+    throw new ScheduleValidationError("An IANA timezone is required");
+  }
   const next = nextRunAt(input, now);
   if (input.kind === "once" && !next) throw new ScheduleValidationError("One-shot schedule must be in the future");
   return { ...input, nextRunAt: next };

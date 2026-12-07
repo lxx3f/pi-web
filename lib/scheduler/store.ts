@@ -37,7 +37,6 @@ function readState(path: string): ScheduleState {
 }
 
 function validateInput(input: ScheduleJobInput, now: Date): void {
-  if (!input.name?.trim()) throw new SchedulerStoreError("Job name is required");
   if (!input.prompt?.trim()) throw new SchedulerStoreError("Job prompt is required");
   if (!input.sessionId?.trim()) throw new SchedulerStoreError("An existing session is required");
   if (!input.cwd || !isAbsolute(input.cwd)) throw new SchedulerStoreError("Job cwd must be an absolute path");
@@ -79,7 +78,7 @@ export class SchedulerStore {
     const schedule = validateScheduleInput(input, nowDate);
     const job: ScheduleJob = {
       ...input,
-      name: input.name.trim(),
+      name: input.name?.trim() || input.prompt.trim().slice(0, 60),
       prompt: input.prompt.trim(),
       sessionId: input.sessionId.trim(),
       timeZone: input.timeZone.trim(),
