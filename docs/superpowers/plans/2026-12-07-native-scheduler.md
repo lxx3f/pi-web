@@ -38,10 +38,10 @@
 **Interfaces:**
 - Produces: `ScheduleJob`, `ScheduleExecution`, `ScheduleStore.load(): Promise<ScheduleState>`, `ScheduleStore.update(mutator): Promise<ScheduleState>`, `validateScheduleInput(input): ValidatedScheduleInput`, `nextCronRun(cron, timeZone, after): string | null`.
 
-- [ ] **Step 1: Write failing store/cron tests** for atomic create/reload, malformed JSON preservation, required prompt/session, one-shot validation, invalid cron/timezone, `Asia/Shanghai`, DST transitions, and next-run calculation.
-- [ ] **Step 2: Run tests and verify RED** with `node --experimental-strip-types --test lib/scheduler/store.test.mjs lib/scheduler/cron.test.mjs`; expect missing modules/exports.
-- [ ] **Step 3: Implement the minimal model/store/cron helpers** and add `croner`; writes use temp-file + rename and all public times are ISO strings.
-- [ ] **Step 4: Re-run tests and verify GREEN**, including no silent overwrite of malformed state.
+- [x] **Step 1: Write failing store/cron tests** for atomic create/reload, malformed JSON preservation, required prompt/session, one-shot validation, invalid cron/timezone, `Asia/Shanghai`, DST transitions, and next-run calculation.
+- [x] **Step 2: Run tests and verify RED** with `node --experimental-strip-types --test lib/scheduler/store.test.mjs lib/scheduler/cron.test.mjs`; expect missing modules/exports.
+- [x] **Step 3: Implement the minimal model/store/cron helpers** and add `croner`; writes use temp-file + rename and all public times are ISO strings.
+- [x] **Step 4: Re-run tests and verify GREEN**, including no silent overwrite of malformed state.
 - [ ] **Step 5: Commit** `feat: add persistent scheduler job model`.
 
 ### Task 2: Scheduler Lifecycle and Execution Rules

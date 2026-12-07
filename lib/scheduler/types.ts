@@ -1,0 +1,52 @@
+export type ScheduleKind = "once" | "cron";
+
+export type ScheduleJob = {
+  id: string;
+  name: string;
+  prompt: string;
+  sessionId: string;
+  cwd: string;
+  modelId?: string;
+  kind: ScheduleKind;
+  dueAt?: string;
+  cron?: string;
+  timeZone: string;
+  enabled: boolean;
+  nextRunAt?: string;
+  pendingExecution?: { id: string; dueAt: string };
+  lastRunAt?: string;
+  lastStatus?: "completed" | "failed" | "missed" | "skipped";
+  lastError?: string;
+  skippedCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ScheduleJobInput = Omit<ScheduleJob, "id" | "createdAt" | "updatedAt" | "nextRunAt" | "pendingExecution" | "lastRunAt" | "lastStatus" | "lastError" | "skippedCount">;
+
+export type ScheduleExecutionStatus = "queued" | "running" | "completed" | "failed" | "missed" | "skipped" | "cancelled";
+
+export type ScheduleExecution = {
+  id: string;
+  jobId: string;
+  status: ScheduleExecutionStatus;
+  trigger: "schedule" | "manual";
+  dueAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+  sessionId?: string;
+  error?: string;
+};
+
+export type ScheduleState = {
+  version: 1;
+  jobs: ScheduleJob[];
+  executions: ScheduleExecution[];
+};
+
+// Descriptive aliases keep the service API readable while the persisted DTOs
+// retain the names used by the scheduler design.
+export type SchedulerJob = ScheduleJob;
+export type SchedulerJobInput = ScheduleJobInput;
+export type SchedulerRun = ScheduleExecution;
+export type SchedulerState = ScheduleState;
