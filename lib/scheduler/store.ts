@@ -36,20 +36,22 @@ function readState(path: string): ScheduleState {
   return parsed as ScheduleState;
 }
 
-function validateInput(input: ScheduleJobInput): void {
+function validateInput(input: ScheduleJobInput, now: Date): void {
   if (!input.name?.trim()) throw new SchedulerStoreError("Job name is required");
   if (!input.prompt?.trim()) throw new SchedulerStoreError("Job prompt is required");
   if (!input.sessionId?.trim()) throw new SchedulerStoreError("An existing session is required");
   if (!input.cwd || !isAbsolute(input.cwd)) throw new SchedulerStoreError("Job cwd must be an absolute path");
-  validateScheduleInput(input);
+  validateScheduleInput(input, now);
 }
 
 export class SchedulerStore {
   readonly path: string;
   private state: ScheduleState;
+  private readonly now: () => Date;
 
-  constructor(path = getSchedulerPath()) {
+  constructor(path = getSchedulerPath(), now: () => Date = () => new Date()) {
     this.path = path;
+    this.now = now;
     this.state = readState(path);
   }
 
@@ -62,10 +64,19 @@ export class SchedulerStore {
     return this.getState();
   }
 
+  update(mutator: (state: ScheduleState) => void): ScheduleState {
+    const next = structuredClone(this.state);
+    mutator(next);
+    this.write(next);
+    this.state = next;
+    return this.getState();
+  }
+
   createJob(input: ScheduleJobInput): ScheduleJob {
-    validateInput(input);
-    const now = new Date().toISOString();
-    const schedule = validateScheduleInput(input);
+    const nowDate = this.now();
+    validateInput(input, nowDate);
+    const now = nowDate.toISOString();
+    const schedule = validateScheduleInput(input, nowDate);
     const job: ScheduleJob = {
       ...input,
       name: input.name.trim(),

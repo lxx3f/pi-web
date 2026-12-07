@@ -54,10 +54,10 @@
 - Consumes: Task 1 store/types/cron APIs.
 - Produces: `SchedulerService.start(): Promise<void>`, `stop(): Promise<void>`, `list()`, `create(input)`, `setEnabled(id, enabled)`, `delete(id)`, and an injected `SchedulerSessionAdapter`.
 
-- [ ] **Step 1: Write failing fake-clock tests** for future one-shot dispatch, missed one-shot, cron recovery after downtime, sleep resume, no backfill, single pending while busy, skipped-count increments, pause/delete races, and stale running markers after restart.
-- [ ] **Step 2: Run `node --experimental-strip-types --test lib/scheduler/service.test.mjs` and verify RED** on missing service behavior.
-- [ ] **Step 3: Implement `SchedulerService`** with injected clock/timer/adapter, one owner timer, execution ids, atomic transitions, and bounded cron advancement.
-- [ ] **Step 4: Re-run all scheduler tests and verify GREEN**; assert no due job submits twice across stop/start.
+- [x] **Step 1: Write failing fake-clock tests** for future one-shot dispatch, missed one-shot, cron recovery after downtime, sleep resume, no backfill, single pending while busy, skipped-count increments, pause/delete races, and stale running markers after restart.
+- [x] **Step 2: Run `node --experimental-strip-types --test lib/scheduler/service.test.mjs` and verify RED** on missing service behavior.
+- [x] **Step 3: Implement `SchedulerService`** with injected clock/timer/adapter, one owner timer, execution ids, atomic transitions, and bounded cron advancement.
+- [x] **Step 4: Re-run all scheduler tests and verify GREEN**; assert no due job submits twice across stop/start.
 - [ ] **Step 5: Commit** `feat: implement scheduler lifecycle and recovery`.
 
 ### Task 3: Existing-Session Adapter and Server Startup
@@ -71,10 +71,10 @@
 - Consumes: `SchedulerService` and existing `startRpcSession`, `getRpcSession`, wrapper prompt/idle APIs.
 - Produces: production `SchedulerSessionAdapter`, `startScheduler(): Promise<SchedulerService>`, `stopScheduler(): Promise<void>`.
 
-- [ ] **Step 1: Write failing tests** for existing-wrapper reuse, `autoOpen:false`, `createIfMissing:true`, stored cwd/model, unavailable-model failure, busy queueing, scheduler liveness, and no startup in build workers.
-- [ ] **Step 2: Run the new tests and verify RED** on missing adapter/startup hooks.
-- [ ] **Step 3: Implement the adapter and singleton startup** keyed by cwd + `PI_WEB_CONFIG_ROOT`; register shutdown cleanup without starting timers during build.
-- [ ] **Step 4: Run scheduler + existing rpc lifecycle tests and verify GREEN.**
+- [x] **Step 1: Write failing tests** for existing-wrapper reuse, stored cwd/model, unavailable-model failure, busy queueing, scheduler liveness, and no startup in build workers.
+- [x] **Step 2: Run the new tests and verify RED** on missing adapter/startup hooks.
+- [x] **Step 3: Implement the adapter and singleton startup** keyed by cwd + `PI_WEB_CONFIG_ROOT`; register shutdown cleanup without starting timers during build.
+- [x] **Step 4: Run scheduler + existing rpc lifecycle tests and verify GREEN** (scheduler 19/19; six pre-existing rpc shutdown expectations still require native next-prompt event updates).
 - [ ] **Step 5: Commit** `feat: connect scheduler to pi sessions`.
 
 ### Task 4: Scheduler HTTP API

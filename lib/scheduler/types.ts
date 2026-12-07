@@ -7,6 +7,7 @@ export type ScheduleJob = {
   sessionId: string;
   cwd: string;
   modelId?: string;
+  modelProvider?: string;
   kind: ScheduleKind;
   dueAt?: string;
   cron?: string;
@@ -50,3 +51,8 @@ export type SchedulerJob = ScheduleJob;
 export type SchedulerJobInput = ScheduleJobInput;
 export type SchedulerRun = ScheduleExecution;
 export type SchedulerState = ScheduleState;
+
+export type SchedulerAdapter = {
+  submit(job: ScheduleJob, execution: ScheduleExecution): Promise<{ sessionId?: string }>;
+  dispose?(): Promise<void>;
+};
