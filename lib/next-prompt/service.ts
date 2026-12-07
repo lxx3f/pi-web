@@ -6,6 +6,13 @@ export type NextPromptStatus = "idle" | "generating" | "ready" | "error";
 export type GenerateStatus = "ok" | "empty" | "busy" | "stale" | "no-model" | "no-context" | "error";
 export type GenerateResult = { status: GenerateStatus; suggestions?: string[]; message?: string };
 export type NextPromptModelOverride = { provider: string; modelId: string };
+export type NextPromptCommand = {
+  type: "next_prompt";
+  action: "generate" | "auto" | "off" | "status" | "model" | "accept";
+  provider?: string;
+  modelId?: string;
+  index?: number;
+};
 export type NextPromptPublicState = {
   autoEnabled: boolean;
   status: NextPromptStatus;

@@ -1,4 +1,5 @@
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
+import type { Model } from "@earendil-works/pi-ai";
 import type { PiWebAgentEvent, ServerAgentEvent } from "./agent-events";
 import { getAgentDir, SessionManager, type AgentSessionEvent, type ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -48,6 +49,7 @@ import { collectLiveAssistantNotices, readNoticeSettings, shownNotices, withSess
 import { readSessionToolSelection } from "./session-tool-selection";
 import { ExtensionUiHost } from "./extension-ui-host";
 import { recordSessionClosed } from "./rpc-session-lifecycle";
+import { NextPromptService, type NextPromptCommand } from "./next-prompt/service";
 
 // AgentSessionWrapper: one pi AgentSession as pi-web runs it (commands, events,
 // extension UI, idle shutdown). lib/rpc-manager.ts keeps the registry of live
@@ -143,6 +145,8 @@ type AgentSessionWrapperOptions = {
   afterSessionStart?: () => Promise<void>;
   /** The deferred model (#1240) and level afterSessionStart switches to; see pendingStartupModel(). */
   deferredStartupModel?: StartupModelTarget;
+  /** Test/integration override; production creates one native service per wrapper. */
+  nextPromptService?: NextPromptService;
 };
 
 type StartupModelTarget = { provider: string; id: string; thinkingLevel?: string };
@@ -251,6 +255,7 @@ const COMMAND_RULES: Readonly<Record<string, CommandRule>> = {
   get_commands: { readOnly: true, waitsForExtensions: true },
   get_argument_completions: { readOnly: true, waitsForExtensions: true },
   get_state: { readOnly: true },
+  next_prompt: {},
   get_session_stats: { readOnly: true },
   get_last_assistant_text: { readOnly: true },
   get_tools: { readOnly: true },
@@ -423,6 +428,7 @@ export class AgentSessionWrapper {
   private lastEventAt: number | null = null;
   private lastCommandType: string | null = null;
   private lastCommandAt: number | null = null;
+  private readonly nextPrompt: NextPromptService;
 
   constructor(
     public readonly inner: AgentSessionLike,
@@ -457,6 +463,14 @@ export class AgentSessionWrapper {
     this.deferredStartupModel = options.deferredStartupModel ?? null;
     this.builtOnModel = inner.model && `${inner.model.provider}/${inner.model.id}`;
     this.builtOnThinkingLevel = inner.agent?.state?.thinkingLevel;
+    this.nextPrompt = options.nextPromptService ?? new NextPromptService({
+      sessionId: this.sessionId,
+      getEntries: () => this.inner.sessionManager.getBranch(),
+      getCurrentModel: () => this.inner.model as Model<any> | undefined,
+      modelRuntime: this.inner.modelRuntime as ModelRuntime,
+      isIdle: () => !this.isRunning(),
+      publish: (state) => this.emitPiWeb({ type: "next_prompt_state", state }),
+    });
     this.startupNotices = options.startupIssues ? [] : null;
     for (const issue of options.startupIssues ?? []) this.notifyIssue(issue);
 
@@ -702,6 +716,7 @@ export class AgentSessionWrapper {
       this.lastEventType = typeof event.type === "string" ? event.type : null;
       this.lastEventAt = Date.now();
       if (event.type === "agent_start") {
+        this.nextPrompt.invalidate();
         this.agentRunNeedsCompletion = true;
         this.lastRunAborted = false;
       }
@@ -733,6 +748,7 @@ export class AgentSessionWrapper {
             : liveEvent,
       );
       if (event.type === "message_end") this.announceUserMessageEntry(event.message);
+      if (event.type === "agent_settled") this.nextPrompt.handleSettled(event.aborted === true);
       if (event.type === "agent_settled") this.notifyAgentRunCompleteIfIdle();
       this.checkExtensionShutdown();
     });
@@ -1487,10 +1503,14 @@ export class AgentSessionWrapper {
         throw cwdMissingError(this.cwd);
       }
 
+      if (type !== "next_prompt" && !rule.readOnly) this.nextPrompt.invalidate();
+
       // Every command's promise is awaited here, never returned: the `finally` below
       // releases what the command holds (its arrival, the session-command count),
       // and a returned promise would run it before the command ends.
       switch (type) {
+      case "next_prompt":
+        return await this.runNextPromptCommand(command as unknown as NextPromptCommand);
       case "prompt":
         return await this.runPrompt(command, promptCounted);
 
@@ -2010,7 +2030,19 @@ export class AgentSessionWrapper {
       thinkingLevel: this.inner.agent.state?.thinkingLevel ?? "off",
       extensionStatuses: this.ui.getExtensionStatuses(),
       extensionWidgets: this.ui.getExtensionWidgets(),
+      nextPrompt: this.nextPrompt.getState(),
     };
+  }
+
+  private async runNextPromptCommand(command: NextPromptCommand): Promise<unknown> {
+    switch (command.action) {
+      case "generate": return await this.nextPrompt.generate();
+      case "auto": this.nextPrompt.setAuto(true); return this.nextPrompt.getState();
+      case "off": this.nextPrompt.setAuto(false); return this.nextPrompt.getState();
+      case "status": return this.nextPrompt.getState();
+      case "model": return this.nextPrompt.setModel(command.provider, command.modelId);
+      case "accept": return { text: this.nextPrompt.accept(command.index ?? 0) };
+    }
   }
 
   /** `fork` (a user message's New session): copies the branch up to that message into a new session. */
@@ -2239,6 +2271,7 @@ export class AgentSessionWrapper {
   destroy(): void {
     if (!this._alive) return;
     this._alive = false;
+    this.nextPrompt.dispose();
     this.closingAt ??= Date.now();
     this.disposeMcpHost();
     // Tell attached SSE listeners to drop this instance so the browser
