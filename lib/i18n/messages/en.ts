@@ -977,6 +977,7 @@ export const enMessages = {
   "chat.builtIn": "Built-in",
   "chat.extensions": "Extensions",
   "chat.prompts": "Prompts",
+  "chat.suggestions": "Suggestions",
   "chat.skills": "Skills",
   "chat.dormant": "dormant",
   "chat.commandCompact": "Compress context, optionally with instructions",

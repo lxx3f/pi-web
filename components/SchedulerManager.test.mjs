@@ -36,8 +36,20 @@ test("shows final one-shot status, pending state, and the target session", () =>
   assert.doesNotMatch(source, /cwd: session\.cwd/);
 });
 
-test("app shell has a scheduler entry and renders the manager", () => {
+test("scheduler session picker filters by name, id, and working directory", () => {
+  assert.match(source, /sessionQuery/);
+  assert.match(source, /filteredSessions/);
+  assert.match(source, /type="search"/);
+  assert.match(source, /session\.name[\s\S]*session\.id[\s\S]*session\.cwd/);
+  assert.match(source, /chat\.noMatchingSessions/);
+});
+
+test("app shell places the scheduler entry after generate title and renders the manager", () => {
   assert.match(shell, /SchedulerManager/);
   assert.match(shell, /schedulerOpen/);
   assert.match(shell, /common\.scheduler/);
+  const titleIndex = shell.indexOf('data-mobile-toolbar-action={mobile ? "name" : undefined}');
+  const schedulerIndex = shell.indexOf('{renderSchedulerButton(mobile)}');
+  assert.ok(titleIndex >= 0 && schedulerIndex > titleIndex, "scheduler follows the title action");
+  assert.equal((shell.match(/setSchedulerOpen\(true\)/g) || []).length, 1, "only the top entry opens the scheduler");
 });

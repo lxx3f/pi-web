@@ -977,6 +977,7 @@ export const zhCNLocale: LocalePlugin = {
     "chat.builtIn": "内置",
     "chat.extensions": "扩展",
     "chat.prompts": "提示词",
+    "chat.suggestions": "建议",
     "chat.skills": "技能",
     "chat.dormant": "休眠",
     "chat.commandCompact": "压缩上下文，可选附加说明",

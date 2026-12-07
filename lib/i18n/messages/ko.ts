@@ -977,6 +977,7 @@ export const koLocale: LocalePlugin = {
     "chat.builtIn": "내장",
     "chat.extensions": "익스텐션",
     "chat.prompts": "프롬프트",
+    "chat.suggestions": "제안",
     "chat.skills": "스킬",
     "chat.dormant": "비활성",
     "chat.commandCompact": "대화 컨텍스트 요약·압축 (추가 지침 입력 가능)",

@@ -1829,22 +1829,6 @@ export function AppShell() {
         })}
         <button
           type="button"
-          onClick={() => setSchedulerOpen(true)}
-          title={translate("common.scheduler")}
-          aria-label={translate("common.scheduler")}
-          style={{
-            flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-            height: 32, padding: 0, background: "none", border: "none",
-            borderRadius: 9, color: "var(--text-muted)", cursor: "pointer", fontSize: 12,
-          }}
-          onMouseEnter={(event) => { event.currentTarget.style.background = "var(--bg-hover)"; event.currentTarget.style.color = "var(--text)"; }}
-          onMouseLeave={(event) => { event.currentTarget.style.background = "none"; event.currentTarget.style.color = "var(--text-muted)"; }}
-        >
-          <span aria-hidden="true">◷</span>
-          <span>{translate("common.scheduler")}</span>
-        </button>
-        <button
-          type="button"
           onClick={() => {
             setSettingsOpenAtHome(true);
             setSettingsSection(getLastSettingsSection(projectTrustCwd));
@@ -1979,6 +1963,36 @@ export function AppShell() {
       </svg>
       {!mobile && <span>{translate("agentSwitcher.title")}</span>}
       {agentsBadge && agentsBadge.count > 0 && renderAgentsBadge(agentsBadge, mobile)}
+    </button>
+  );
+
+  const renderSchedulerButton = (mobile: boolean) => (
+    <button
+      type="button"
+      onClick={() => {
+        setActiveTopPanel(null);
+        setMobileToolbarMoreOpen(false);
+        setSchedulerOpen(true);
+      }}
+      title={translate("common.scheduler")}
+      aria-label={translate("common.scheduler")}
+      style={{
+        display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+        width: mobile ? TOP_BAR_ICON_BUTTON_SIZE : undefined,
+        height: "100%", padding: mobile ? 0 : "0 12px",
+        background: "none", border: "none", borderTop: "2px solid transparent",
+        borderRight: "1px solid var(--border)", color: "var(--text-muted)",
+        cursor: "pointer", flexShrink: 0, fontSize: 11, whiteSpace: "nowrap",
+      }}
+      onMouseEnter={(event) => { event.currentTarget.style.color = "var(--text)"; event.currentTarget.style.background = "var(--bg-hover)"; }}
+      onMouseLeave={(event) => { event.currentTarget.style.color = "var(--text-muted)"; event.currentTarget.style.background = "none"; }}
+      data-mobile-toolbar-action={mobile ? "scheduler" : undefined}
+    >
+      <svg width={mobile ? 16 : 13} height={mobile ? 16 : 13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="4" y="5" width="16" height="15" rx="2" />
+        <path d="M8 3v4M16 3v4M4 10h16M8 14h3M8 17h6" />
+      </svg>
+      {!mobile && <span>{translate("common.scheduler")}</span>}
     </button>
   );
 
@@ -2123,6 +2137,7 @@ export function AppShell() {
             </button>
           );
         })()}
+        {renderSchedulerButton(mobile)}
         {!(mobile && isNarrowMobile) && renderAgentsButton(mobile)}
         {sessionHasBranches && (mobile ? (
           <button

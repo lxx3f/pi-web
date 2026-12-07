@@ -474,7 +474,9 @@ export class AgentSessionWrapper {
     this.nextPromptEnabled = options.nextPromptEnabled ?? true;
     this.nextPrompt = options.nextPromptService ?? new NextPromptService({
       sessionId: this.sessionId,
-      getEntries: () => this.inner.sessionManager.getBranch(),
+      // Older SDK/test doubles expose only getEntries(); opening a session must
+      // remain safe even when no branch accessor is available.
+      getEntries: () => this.inner.sessionManager.getBranch?.() ?? this.inner.sessionManager.getEntries?.() ?? [],
       getCurrentModel: () => this.inner.model as Model<Api> | undefined,
       modelRuntime: this.inner.modelRuntime as ModelRuntime,
       isIdle: () => !this.isRunning(),
@@ -2034,6 +2036,11 @@ export class AgentSessionWrapper {
   private async runGetState(): Promise<unknown> {
     const model = this.inner.model;
     const contextUsage = this.inner.getContextUsage();
+    // Opening an existing session does not emit agent_settled. Reconcile the
+    // automatic suggestion trigger here, without blocking the state response.
+    if (this.nextPromptEnabled && !this.isRunning() && !hasUnsettledSubagentRun(this.sessionId)) {
+      this.nextPrompt.handleSessionOpen();
+    }
     return {
       sessionId: this.inner.sessionId,
       sessionFile: this.inner.sessionFile ?? "",

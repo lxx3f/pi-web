@@ -54,6 +54,9 @@ export class NextPromptService {
   private epoch = 0;
   private active: AbortController | undefined;
   private activeAssistantId: string | undefined;
+  // Automatic triggers are deduplicated per assistant turn. This persists after
+  // accepting a suggestion so a state read does not immediately recreate it.
+  private attemptedAssistantId: string | undefined;
   private disposed = false;
   private readonly options: NextPromptServiceOptions;
 
@@ -111,8 +114,19 @@ export class NextPromptService {
 
   handleSettled(aborted: boolean): void {
     if (aborted || !this.autoEnabled || this.disposed || !this.options.isIdle()) return;
-    if (this.active && this.activeAssistantId !== lastAssistantId(this.options.getEntries())) this.invalidate();
-    if (this.active) return;
+    this.triggerAutomatic();
+  }
+
+  /** Called when a session is opened or reconciled by the web client. */
+  handleSessionOpen(): void {
+    if (!this.autoEnabled || this.disposed || !this.options.isIdle()) return;
+    this.triggerAutomatic();
+  }
+
+  private triggerAutomatic(): void {
+    const assistantId = lastAssistantId(this.options.getEntries());
+    if (this.active && this.activeAssistantId !== assistantId) this.invalidate();
+    if (this.active || (assistantId !== undefined && this.attemptedAssistantId === assistantId)) return;
     void this.generate().catch(() => undefined);
   }
 
@@ -153,6 +167,7 @@ export class NextPromptService {
     if (!transcript) return this.finish("no-context", this.epoch);
 
     const abort = new AbortController();
+    this.attemptedAssistantId = contextAssistantId;
     const epoch = this.epoch;
     this.active = abort;
     this.activeAssistantId = contextAssistantId;

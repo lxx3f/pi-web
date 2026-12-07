@@ -38,12 +38,20 @@ function sessionLabel(sessions: SessionInfo[], sessionId: string) {
   return session?.name || sessionId;
 }
 
+function filterSessions(sessions: SessionInfo[], query: string) {
+  const normalized = query.trim().toLocaleLowerCase();
+  if (!normalized) return sessions;
+  return sessions.filter((session) => [session.name, session.id, session.cwd]
+    .some((value) => value?.toLocaleLowerCase().includes(normalized)));
+}
+
 export function SchedulerManager({ sessions, onClose }: Props) {
   const { t } = useI18n();
   const [jobs, setJobs] = useState<ScheduleJob[]>([]);
   const [state, setState] = useState<ScheduleState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sessionQuery, setSessionQuery] = useState("");
   const [form, setForm] = useState<FormState>({
     name: "", prompt: "", sessionId: sessions[0]?.id ?? "", kind: "once",
     dueAt: localDateTimeValue(), cron: "0 9 * * *", timeZone: browserTimeZone(),
@@ -70,6 +78,14 @@ export function SchedulerManager({ sessions, onClose }: Props) {
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
+  };
+  const filteredSessions = filterSessions(sessions, sessionQuery);
+  const updateSessionQuery = (value: string) => {
+    setSessionQuery(value);
+    const matches = filterSessions(sessions, value);
+    if (!matches.some((session) => session.id === form.sessionId)) {
+      update("sessionId", matches[0]?.id ?? "");
+    }
   };
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -130,10 +146,21 @@ export function SchedulerManager({ sessions, onClose }: Props) {
         <form className="scheduler-form" onSubmit={(event) => void submit(event)}>
           <label>{t("scheduler.name")}<input name="name" value={form.name} onChange={(event) => update("name", event.target.value)} /></label>
           <label>{t("scheduler.prompt")}<textarea name="prompt" required rows={3} value={form.prompt} onChange={(event) => update("prompt", event.target.value)} /></label>
-          <label>{t("scheduler.session")}<select name="sessionId" required value={form.sessionId} onChange={(event) => update("sessionId", event.target.value)}>
-            <option value="">{t("scheduler.sessionRequired")}</option>
-            {sessions.map((session) => <option key={session.id} value={session.id}>{session.name || session.id}</option>)}
-          </select></label>
+          <label>{t("scheduler.session")}
+            <input
+              type="search"
+              value={sessionQuery}
+              onChange={(event) => updateSessionQuery(event.target.value)}
+              placeholder={t("i18n.search")}
+              aria-label={t("i18n.search")}
+              autoComplete="off"
+            />
+            <select name="sessionId" required value={form.sessionId} onChange={(event) => update("sessionId", event.target.value)}>
+              <option value="">{t("scheduler.sessionRequired")}</option>
+              {filteredSessions.map((session) => <option key={session.id} value={session.id}>{session.name || session.id}</option>)}
+              {sessionQuery && filteredSessions.length === 0 && <option value="" disabled>{t("chat.noMatchingSessions")}</option>}
+            </select>
+          </label>
           <div className="scheduler-form-row">
             <label>{t("scheduler.kind")}<select name="kind" value={form.kind} onChange={(event) => update("kind", event.target.value as "once" | "cron")}>
               <option value="once">{t("scheduler.once")}</option><option value="cron">{t("scheduler.cron")}</option>
