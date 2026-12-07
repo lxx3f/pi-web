@@ -47,7 +47,7 @@ import { getUserMessageDraftImages, getUserMessageText } from "@/lib/composer-im
 import { DirectoryPicker } from "./DirectoryPicker";
 import { ChatMinimap, useMessageRefs } from "./ChatMinimap";
 import { QuoteSelectionPopover } from "./QuoteSelectionPopover";
-import { ExtensionStatusBar } from "./ExtensionStatusBar";
+import { ExtensionStatusBar, partitionNextPromptStatuses } from "./ExtensionStatusBar";
 import { AnsiText } from "./AnsiText";
 import { TerminalExtraKeys, useTerminalExtraKeysVisible, useTerminalModifiers } from "./TerminalExtraKeys";
 import { CustomUiKeyInput } from "./CustomUiKeyInput";
@@ -1008,6 +1008,8 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     />
   );
 
+  const { nextPromptStatuses, footerStatuses: footerExtensionStatuses } = partitionNextPromptStatuses(extensionStatuses);
+
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center text-text-muted">
@@ -1479,9 +1481,15 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
             </div>
           </div>
         )}
+        <ExtensionStatusBar
+          className="next-prompt-suggestions"
+          statuses={nextPromptStatuses}
+          onCommand={handleSend}
+          commandsDisabled={sessionBusy}
+        />
         {chatInputElement}
         <ExtensionStatusBar
-          statuses={extensionStatuses}
+          statuses={footerExtensionStatuses}
           widgets={extensionWidgets}
           onCommand={handleSend}
           commandsDisabled={sessionBusy}

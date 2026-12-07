@@ -1085,6 +1085,32 @@ html[data-keyboard-open] .terminal-extra-keys {
   background: transparent;
 }
 
+.extension-status-shelf.next-prompt-suggestions {
+  border-top: 0;
+  padding: 4px 16px;
+}
+
+.next-prompt-suggestions .extension-status-line {
+  max-width: var(--chat-content-max-width, 820px);
+  margin: 0 auto;
+  scrollbar-gutter: auto;
+}
+
+.next-prompt-suggestions .extension-status-text {
+  align-items: center;
+  gap: 6px;
+}
+
+.next-prompt-suggestions .extension-status-command {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel);
+}
+
 .extension-widget-panels {
   display: flex;
   flex: 0 0 100%;
@@ -1334,6 +1360,10 @@ button.extension-widget-trigger:focus-visible {
    included, so the row stays level. */
 @media (pointer: coarse) {
   .extension-status-shelf.has-commands .extension-status-text {
+    min-height: 44px;
+  }
+
+  .next-prompt-suggestions .extension-status-command {
     min-height: 44px;
   }
 
