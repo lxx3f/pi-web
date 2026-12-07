@@ -2219,7 +2219,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       const result = await sendAgentCommand<NextPromptCommandResponse>(sid, parsed.command);
       if (parsed.command.action === "accept") {
         if (!result?.text) return { handled: true, error: "No next prompt suggestion at that position" };
-        opts.chatInputRef?.current?.setText(result.text);
+        if (sessionHookMountedRef.current && sessionIdRef.current === sid) {
+          opts.chatInputRef?.current?.setText(result.text);
+        }
         return { handled: true };
       }
       const message = nextPromptCommandMessage(parsed.command, result);
@@ -2238,7 +2240,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     if (!sid) return;
     try {
       const result = await sendAgentCommand<{ text?: string }>(sid, { type: "next_prompt", action: "accept", index });
-      if (result?.text && opts.chatInputRef) opts.chatInputRef.current?.setText(result.text);
+      if (result?.text && opts.chatInputRef && sessionHookMountedRef.current && sessionIdRef.current === sid) {
+        opts.chatInputRef.current?.setText(result.text);
+      }
     } catch (error) {
       addNotice({ type: "error", message: error instanceof Error ? error.message : String(error) });
     }

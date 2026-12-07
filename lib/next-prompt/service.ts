@@ -28,6 +28,14 @@ function isUnsupportedReasoning(error: unknown): boolean {
   return /thinking_effort|reasoning[^\n]*(?:unsupported|not supported|invalid)/i.test(message);
 }
 
+function lastAssistantId(entries: readonly SessionEntry[]): string | undefined {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index];
+    if (entry.type === "message" && entry.message.role === "assistant") return entry.id;
+  }
+  return undefined;
+}
+
 export type NextPromptServiceOptions = {
   sessionId: string;
   getEntries: () => readonly SessionEntry[];
@@ -45,6 +53,7 @@ export class NextPromptService {
   private error: string | undefined;
   private epoch = 0;
   private active: AbortController | undefined;
+  private activeAssistantId: string | undefined;
   private disposed = false;
   private readonly options: NextPromptServiceOptions;
 
@@ -92,6 +101,7 @@ export class NextPromptService {
     this.epoch += 1;
     const active = this.active;
     this.active = undefined;
+    this.activeAssistantId = undefined;
     active?.abort();
     this.status = "idle";
     this.suggestions = [];
@@ -101,6 +111,8 @@ export class NextPromptService {
 
   handleSettled(aborted: boolean): void {
     if (aborted || !this.autoEnabled || this.disposed || !this.options.isIdle()) return;
+    if (this.active && this.activeAssistantId !== lastAssistantId(this.options.getEntries())) this.invalidate();
+    if (this.active) return;
     void this.generate().catch(() => undefined);
   }
 
@@ -136,12 +148,14 @@ export class NextPromptService {
       return this.finish("no-context", this.epoch);
     }
 
+    const contextAssistantId = lastAssistant.id;
     const transcript = buildTranscript(entries);
     if (!transcript) return this.finish("no-context", this.epoch);
 
     const abort = new AbortController();
     const epoch = this.epoch;
     this.active = abort;
+    this.activeAssistantId = contextAssistantId;
     this.status = "generating";
     this.suggestions = [];
     this.error = undefined;
@@ -175,7 +189,7 @@ export class NextPromptService {
       if (response.stopReason === "error" && isUnsupportedReasoning(response.errorMessage) && !abort.signal.aborted) {
         response = await request("low");
       }
-      if (abort.signal.aborted || epoch !== this.epoch || this.disposed || !this.options.isIdle()) {
+      if (abort.signal.aborted || epoch !== this.epoch || this.disposed || !this.options.isIdle() || lastAssistantId(this.options.getEntries()) !== contextAssistantId) {
         return this.finish("stale", epoch);
       }
       if (response.stopReason === "aborted") return this.finish("stale", epoch);
@@ -201,7 +215,10 @@ export class NextPromptService {
       if (abort.signal.aborted || epoch !== this.epoch || this.disposed) return this.finish("stale", epoch);
       return this.finish("error", epoch, error instanceof Error ? error.message : String(error));
     } finally {
-      if (this.active === abort) this.active = undefined;
+      if (this.active === abort) {
+        this.active = undefined;
+        this.activeAssistantId = undefined;
+      }
     }
   }
 

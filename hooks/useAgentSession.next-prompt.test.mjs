@@ -29,5 +29,7 @@ test("routes native commands and fills accepted text without sending", () => {
   assert.match(source, /type: "next_prompt"/);
   assert.match(source, /action: "accept"/);
   assert.match(source, /chatInputRef\.current\?\.setText\(result\.text\)/);
+  assert.match(source, /sessionIdRef\.current !== sid/);
+  assert.match(source, /sessionHookMountedRef\.current/);
   assert.match(source, /onNextPromptCommandRef/);
 });
