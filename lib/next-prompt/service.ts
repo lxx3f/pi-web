@@ -1,0 +1,197 @@
+import type { ModelRuntime, SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { Context, Model } from "@earendil-works/pi-ai";
+import { buildTranscript, cleanSuggestions, PREDICTION_SYSTEM_PROMPT } from "./prediction";
+
+export type NextPromptStatus = "idle" | "generating" | "ready" | "error";
+export type GenerateStatus = "ok" | "empty" | "busy" | "stale" | "no-model" | "no-context" | "error";
+export type GenerateResult = { status: GenerateStatus; suggestions?: string[]; message?: string };
+export type NextPromptModelOverride = { provider: string; modelId: string };
+export type NextPromptPublicState = {
+  autoEnabled: boolean;
+  status: NextPromptStatus;
+  suggestions: string[];
+  modelOverride: NextPromptModelOverride | undefined;
+  error: string | undefined;
+};
+
+type NextPromptModelRuntime = Pick<ModelRuntime, "getModel" | "streamSimple">;
+
+export type NextPromptServiceOptions = {
+  sessionId: string;
+  getEntries: () => readonly SessionEntry[];
+  getCurrentModel: () => Model<any> | undefined;
+  modelRuntime: NextPromptModelRuntime;
+  isIdle: () => boolean;
+  publish: (state: NextPromptPublicState) => void;
+};
+
+export class NextPromptService {
+  private autoEnabled = true;
+  private status: NextPromptStatus = "idle";
+  private suggestions: string[] = [];
+  private modelOverride: NextPromptModelOverride | undefined;
+  private error: string | undefined;
+  private epoch = 0;
+  private active: AbortController | undefined;
+  private disposed = false;
+  private readonly options: NextPromptServiceOptions;
+
+  constructor(options: NextPromptServiceOptions) {
+    this.options = options;
+  }
+
+  getState(): NextPromptPublicState {
+    return {
+      autoEnabled: this.autoEnabled,
+      status: this.status,
+      suggestions: [...this.suggestions],
+      modelOverride: this.modelOverride ? { ...this.modelOverride } : undefined,
+      error: this.error,
+    };
+  }
+
+  setAuto(enabled: boolean): void {
+    this.autoEnabled = enabled;
+    if (!enabled) {
+      this.invalidate();
+      return;
+    }
+    this.publish();
+  }
+
+  setModel(provider?: string, modelId?: string): GenerateResult {
+    if (Boolean(provider) !== Boolean(modelId)) {
+      return { status: "no-model", message: "Both provider and model id are required" };
+    }
+    this.invalidate();
+    this.modelOverride = provider && modelId ? { provider, modelId } : undefined;
+    this.publish();
+    return { status: "ok" };
+  }
+
+  accept(index: number): string | null {
+    const suggestion = Number.isInteger(index) ? this.suggestions[index - 1] : undefined;
+    if (suggestion === undefined) return null;
+    this.invalidate();
+    return suggestion;
+  }
+
+  invalidate(): void {
+    this.epoch += 1;
+    const active = this.active;
+    this.active = undefined;
+    active?.abort();
+    this.status = "idle";
+    this.suggestions = [];
+    this.error = undefined;
+    this.publish();
+  }
+
+  handleSettled(aborted: boolean): void {
+    if (aborted || !this.autoEnabled || this.disposed || !this.options.isIdle()) return;
+    void this.generate().catch(() => undefined);
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.invalidate();
+  }
+
+  async generate(): Promise<GenerateResult> {
+    if (this.disposed) return { status: "stale" };
+    if (this.active) return { status: "busy" };
+
+    let model: Model<any> | undefined;
+    try {
+      model = this.modelOverride
+        ? this.options.modelRuntime.getModel(this.modelOverride.provider, this.modelOverride.modelId)
+        : this.options.getCurrentModel();
+    } catch (error) {
+      return this.finish("no-model", this.epoch, error instanceof Error ? error.message : String(error));
+    }
+    if (!model) return this.finish("no-model", this.epoch, "No prediction model is available");
+
+    const entries = this.options.getEntries();
+    let lastAssistant: SessionEntry | undefined;
+    for (let index = entries.length - 1; index >= 0; index -= 1) {
+      const entry = entries[index];
+      if (entry.type === "message" && entry.message.role === "assistant") {
+        lastAssistant = entry;
+        break;
+      }
+    }
+    if (!lastAssistant || lastAssistant.type !== "message" || lastAssistant.message.role !== "assistant" || lastAssistant.message.stopReason !== "stop") {
+      return this.finish("no-context", this.epoch);
+    }
+
+    const transcript = buildTranscript(entries);
+    if (!transcript) return this.finish("no-context", this.epoch);
+
+    const abort = new AbortController();
+    const epoch = this.epoch;
+    this.active = abort;
+    this.status = "generating";
+    this.suggestions = [];
+    this.error = undefined;
+    this.publish();
+
+    const context: Context = {
+      systemPrompt: PREDICTION_SYSTEM_PROMPT,
+      messages: [{
+        role: "user",
+        content: [{ type: "text", text: `Conversation transcript:\n\n${transcript}\n\nPredict the next user message.` }],
+        timestamp: Date.now(),
+      }],
+    };
+
+    try {
+      const response = await this.options.modelRuntime.streamSimple(model, context, {
+        sessionId: this.options.sessionId,
+        signal: abort.signal,
+        maxTokens: 240,
+        reasoning: "minimal",
+      }).result();
+      if (abort.signal.aborted || epoch !== this.epoch || this.disposed || !this.options.isIdle()) {
+        return this.finish("stale", epoch);
+      }
+      if (response.stopReason === "aborted") return this.finish("stale", epoch);
+      if (response.stopReason === "error") {
+        return this.finish("error", epoch, response.errorMessage ?? "Prediction provider failed");
+      }
+      if (response.stopReason !== "stop") return this.finish("empty", epoch);
+
+      const raw = response.content
+        .filter((part) => part.type === "text")
+        .map((part) => part.text)
+        .join("\n");
+      const suggestions = cleanSuggestions(raw);
+      if (suggestions.length === 0) return this.finish("empty", epoch);
+      if (epoch === this.epoch) {
+        this.suggestions = suggestions;
+        this.status = "ready";
+        this.error = undefined;
+        this.publish();
+      }
+      return { status: "ok", suggestions };
+    } catch (error) {
+      if (abort.signal.aborted || epoch !== this.epoch || this.disposed) return this.finish("stale", epoch);
+      return this.finish("error", epoch, error instanceof Error ? error.message : String(error));
+    } finally {
+      if (this.active === abort) this.active = undefined;
+    }
+  }
+
+  private finish(status: Exclude<GenerateStatus, "ok" | "busy">, epoch: number, message?: string): GenerateResult {
+    if (epoch === this.epoch && !this.disposed) {
+      this.status = status === "error" ? "error" : "idle";
+      this.suggestions = [];
+      this.error = status === "error" ? message ?? "Prediction failed" : undefined;
+      this.publish();
+    }
+    return message === undefined ? { status } : { status, message };
+  }
+
+  private publish(): void {
+    this.options.publish(this.getState());
+  }
+}
