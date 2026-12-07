@@ -87,10 +87,10 @@
 - Consumes: global scheduler service and existing request authentication helpers.
 - Produces: `GET/POST /api/schedules`, `PATCH/DELETE /api/schedules/[jobId]` with sanitized job DTOs.
 
-- [ ] **Step 1: Write failing route tests** for list/create, defaults, invalid body/cron/timezone/session, pause/resume, delete, not-found, and unauthorized requests.
-- [ ] **Step 2: Run both route test files and verify RED** on missing routes.
-- [ ] **Step 3: Implement thin routes** using existing auth/error response conventions; PATCH accepts enabled state only.
-- [ ] **Step 4: Re-run route and scheduler tests and verify GREEN.**
+- [x] **Step 1: Write failing route tests** for list/create, defaults, invalid body/cron/timezone/session, pause/resume, delete, not-found, and unauthorized requests.
+- [x] **Step 2: Run both route test files and verify RED** on missing routes.
+- [x] **Step 3: Implement thin routes** using existing auth/error response conventions; PATCH accepts enabled state only.
+- [x] **Step 4: Re-run route and scheduler tests and verify GREEN.**
 - [ ] **Step 5: Commit** `feat: add scheduler management api`.
 
 ### Task 5: WebUI Scheduler Manager
