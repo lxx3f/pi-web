@@ -22,7 +22,7 @@ export async function startScheduler(): Promise<SchedulerService | undefined> {
   if (process.env.NEXT_PHASE === "phase-production-build") return undefined;
   const existing = globalThis.__piWebScheduler;
   if (existing?.key === schedulerKey()) return existing.service;
-  if (globalThis.__piWebSchedulerStart) return await globalThis.__piWebSchedulerStart;
+  if (globalThis.__piWebSchedulerStart) return globalThis.__piWebSchedulerStart;
 
   const start = (async () => {
     if (globalThis.__piWebScheduler) await stopScheduler();

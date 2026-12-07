@@ -20,6 +20,7 @@ import { dropDeletedFileTabs, movedFilePath, openFileTab, retargetFileTabId, ret
 import { dropFileDrafts, endFileDraft, hasUnsavedFileDraft, moveFileDrafts } from "@/lib/file-drafts";
 import { SettingsPanel, SettingsSectionIcon } from "./SettingsPanel";
 import { ProjectTrustDialog, type ProjectTrustFailure } from "./ProjectTrustDialog";
+import { SchedulerManager } from "./SchedulerManager";
 import { BranchNavigator, hasSessionBranches } from "./BranchNavigator";
 import { SystemPromptPanel } from "./SystemPromptPanel";
 import { ToolDefinitionsPanel } from "./ToolDefinitionsPanel";
@@ -279,6 +280,7 @@ export function AppShell() {
   const [modelsRefreshKey, setModelsRefreshKey] = useState(0);
   const [projectTrust, setProjectTrust] = useState<ProjectTrustStatus | null>(null);
   const [projectTrustDialogOpen, setProjectTrustDialogOpen] = useState(false);
+  const [schedulerOpen, setSchedulerOpen] = useState(false);
   const [projectTrustBusy, setProjectTrustBusy] = useState(false);
   const [projectTrustError, setProjectTrustError] = useState<ProjectTrustFailure | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(() => !initialNavigation.sidebarCollapsed);
@@ -1827,6 +1829,22 @@ export function AppShell() {
         })}
         <button
           type="button"
+          onClick={() => setSchedulerOpen(true)}
+          title={translate("common.scheduler")}
+          aria-label={translate("common.scheduler")}
+          style={{
+            flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+            height: 32, padding: 0, background: "none", border: "none",
+            borderRadius: 9, color: "var(--text-muted)", cursor: "pointer", fontSize: 12,
+          }}
+          onMouseEnter={(event) => { event.currentTarget.style.background = "var(--bg-hover)"; event.currentTarget.style.color = "var(--text)"; }}
+          onMouseLeave={(event) => { event.currentTarget.style.background = "none"; event.currentTarget.style.color = "var(--text-muted)"; }}
+        >
+          <span aria-hidden="true">◷</span>
+          <span>{translate("common.scheduler")}</span>
+        </button>
+        <button
+          type="button"
           onClick={() => {
             setSettingsOpenAtHome(true);
             setSettingsSection(getLastSettingsSection(projectTrustCwd));
@@ -3228,6 +3246,7 @@ export function AppShell() {
         onStatus={setProjectTrust}
       />
     )}
+    {schedulerOpen && <SchedulerManager sessions={sessionsWithSelection} onClose={() => setSchedulerOpen(false)} />}
     </OpenSessionContext.Provider>
   );
 }

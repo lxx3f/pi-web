@@ -73,7 +73,7 @@ export class SchedulerSessionAdapter implements SchedulerAdapter {
       ...(ownedWrapper.sessionFile ? { sessionFile: ownedWrapper.sessionFile } : {}),
       isActive: () => active,
     });
-    return await new Promise<{ sessionId: string }>((resolve, reject) => {
+    return new Promise<{ sessionId: string }>((resolve, reject) => {
       let finished = false;
       let promptFinished = false;
       let unsubscribe = () => {};

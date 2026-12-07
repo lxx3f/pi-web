@@ -103,10 +103,10 @@
 - Consumes: Task 4 API.
 - Produces: create/list/pause/resume/delete UI with browser-timezone default and target-session picker.
 
-- [ ] **Step 1: Write failing UI/source tests** for form fields, `Intl.DateTimeFormat().resolvedOptions().timeZone`, once/cron switching, job status/error/skipped count, actions, delete confirmation, and responsive/touch classes.
-- [ ] **Step 2: Run the component test and verify RED** on missing manager/integration.
-- [ ] **Step 3: Implement the manager and sidebar entry** using existing dialog/panel, localization, and session-list patterns; refresh after mutations and poll only while open.
-- [ ] **Step 4: Run component tests, typecheck, and ESLint; verify GREEN.**
+- [x] **Step 1: Write failing UI/source tests** for form fields, `Intl.DateTimeFormat().resolvedOptions().timeZone`, once/cron switching, job status/error/skipped count, actions, delete confirmation, and responsive/touch classes.
+- [x] **Step 2: Run the component test and verify RED** on missing manager/integration.
+- [x] **Step 3: Implement the manager and sidebar entry** using existing dialog/panel, localization, and session-list patterns; refresh after mutations and poll only while open.
+- [x] **Step 4: Run component tests, typecheck, and ESLint; verify GREEN.**
 - [ ] **Step 5: Commit** `feat: add scheduler manager ui`.
 
 ### Task 6: End-to-End Verification and Documentation
