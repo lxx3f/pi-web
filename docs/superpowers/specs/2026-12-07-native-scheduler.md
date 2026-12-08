@@ -1,7 +1,7 @@
 # Native Scheduler Design
 
 **Date:** 2026-12-07
-**Status:** Proposed for review
+**Status:** Implemented; targeted verification passed
 
 ## Goal
 
@@ -82,6 +82,8 @@ A job paused before downtime remains paused. Pausing clears a queued-but-not-sub
 
 The session adapter uses the existing `startRpcSession` path with `autoOpen: false`, `createIfMissing: true`, stored cwd/model, and a scheduler liveness provider so idle eviction cannot kill an active/queued job. It reuses an already running wrapper when present.
 
+The create route derives cwd from the live wrapper or the selected session file header (`authoritativeCwd`), never from a browser-supplied path; a missing target returns 404.
+
 At dispatch, verify the job is still enabled and its execution is still the current pending one. If the stored model is unavailable, fail that execution visibly rather than silently selecting another model. Use the session's current model when no override was saved.
 
 If the wrapper is busy, retain exactly one pending execution and let the existing prompt queue preserve order. Additional occurrences for that job increment `skippedCount`. If the session cannot start or accept the prompt, record `failed` with the error and schedule the next future cron occurrence.
@@ -97,9 +99,9 @@ POST validates prompt, session, kind, due date/cron, and IANA timezone. PATCH su
 
 ### WebUI
 
-Add a scheduler manager entry near the session controls:
+Add a Scheduler entry to the main menu immediately after Generate title:
 
-- Create form: name, prompt, existing-session picker, one-shot/cron selector, date-time or cron expression, and timezone defaulting to `Intl.DateTimeFormat().resolvedOptions().timeZone`.
+- Create form: name, prompt, searchable existing-session picker (session name/id/cwd), one-shot/cron selector, date-time or cron expression, and timezone defaulting to `Intl.DateTimeFormat().resolvedOptions().timeZone`.
 - Job list: next run, target session, schedule, enabled/paused state, last result/error, and skipped count.
 - Pause/resume and delete actions with confirmation for delete.
 - Refresh after mutations and poll while the panel is open; no new global socket protocol is required for the first version.
@@ -107,6 +109,8 @@ Add a scheduler manager entry near the session controls:
 The manager follows existing dialog/panel, responsive, localization, and touch-target patterns.
 
 ## Verification
+
+Targeted scheduler/service/route/component tests, typecheck, production build, and browser checks for menu placement and session search passed.
 
 1. Store tests: atomic writes, reload, malformed data, pause/delete, and bounded history.
 2. Cron tests with fake time: IANA timezone validation, DST transitions, far-past recovery, and no backfill.

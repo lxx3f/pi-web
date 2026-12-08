@@ -1,7 +1,7 @@
 # Native Next Prompt Design
 
 **Date:** 2026-12-07
-**Status:** Proposed for review
+**Status:** Implemented; targeted verification passed
 
 ## Goal
 
@@ -25,7 +25,7 @@ The service receives only explicit native dependencies: session id, branch-entry
 
 `lib/agent-session-wrapper.ts` creates and destroys one service per wrapper.
 
-- Automatic generation starts detached after `agent_settled`, in a microtask, only when the wrapper confirms idle, not aborted, no queued run, and no unsettled subagents. The wrapper never awaits model generation inside event dispatch.
+- Automatic generation is enabled by default. It starts detached after `agent_settled`, and when `get_state` observes an already settled, idle session (including opening a completed session), in a microtask outside RPC event dispatch. The wrapper checks idle state, queued prompts, and unsettled subagents before starting; an assistant-turn fingerprint prevents duplicate automatic requests.
 - Prompt, steer, follow-up, bash, fork, clone, tree navigation, shutdown, and destroy invalidate pending work and clear suggestions.
 - Invalidation increments the epoch and clears active state before aborting, so an abort-insensitive provider cannot leave the service busy or let a late result overwrite new state.
 - Generation uses the session's existing `ModelRuntime` and routing-capable `streamSimple(...).result()` with `reasoning: "minimal"` (retrying with `"low"` for providers that reject minimal), `maxTokens: 512`, session id, and the service abort signal. API keys remain server-side.
@@ -40,11 +40,14 @@ Add typed native next-prompt command records and handling in `AgentSessionWrappe
 Expose `nextPrompt` in `runGetState()` and publish a `next_prompt_state` event directly through the wrapper's event bus whenever public state changes. Add it to `PiWebAgentEvent` so `toClientAgentEvent()` passes it through unchanged:
 
 ```ts
+type NextPromptModelOverride = { provider: string; modelId: string };
+
 interface NextPromptPublicState {
   autoEnabled: boolean;
-  generating: boolean;
+  status: "idle" | "generating" | "ready" | "error";
   suggestions: string[];
-  modelOverride?: string;
+  modelOverride: NextPromptModelOverride | undefined;
+  error: string | undefined;
 }
 ```
 
@@ -57,18 +60,15 @@ Accept is session-bound and server-authoritative. The client requests accept for
 - `components/ChatWindow.tsx`: render the native component immediately before `chatInputElement`; wire accept to `ChatInputHandle.setText`.
 - `components/ChatInput.tsx` and `lib/composer-slash-commands.ts`: add the native `/next` palette/parser path without sending slash text to the model.
 - `lib/agent-events.ts`, `lib/types.ts`, and the four locale message files: add typed state/events and localized command labels.
-- `app/globals.css`: retain the approved 320px maximum, full-text tooltip, above-editor alignment, and 44px coarse-pointer target.
+- `app/globals.css`: keep the full-text tooltip and above-editor alignment; desktop text ellipsizes, narrow layouts wrap to two lines, and coarse-pointer targets remain at least 44px.
 
 Remove the temporary `command:/next accept N` compatibility partition from `ExtensionStatusBar.tsx` and its old tests. Generic extension statuses remain in the footer and are not width-limited by next-prompt CSS.
 
 ## Migration and duplicate prevention
 
-After the native path passes acceptance, remove `C:/Users/liuxin/pi-web-next-prompt` from `C:/Users/liuxin/.pi/agent/settings.json` and uninstall the standalone package. Do not disable other extensions globally. Chat-only sessions and subagents remain unsupported unless separately designed.
+The native service owns `next_prompt` events and `/next` handling in this fork. For an existing checkout that still has the standalone extension configured, remove `C:/Users/liuxin/pi-web-next-prompt` from `C:/Users/liuxin/.pi/agent/settings.json` and uninstall it as a separate migration step; do not run both implementations against the same session. Do not disable other extensions globally. Chat-only sessions and subagents remain unsupported unless separately designed.
 
 ## Verification
 
-1. Port the pure cleaner/transcript and controller tests, including virtual-model routing, all stop reasons, busy, abort-insensitive providers, stale writes, and lifecycle cancellation.
-2. Add wrapper tests proving automatic generation does not block `agent_settled`, native commands do not enter history, and reconnect restores public state.
-3. Add hook/component tests for SSE reconciliation, exact accept behavior, model selection, and generic extension-status isolation.
-4. Run targeted tests, typecheck, ESLint, and production build.
-5. Browser-accept automatic/manual generation, auto/off, model override, draft preservation during generation, click-to-edit/no auto-send, session-switch stale protection, reconnect, and narrow/touch layouts.
+- Targeted service, wrapper, hook, component, and browser checks passed, including default auto generation, opening an already idle session, manual `/next`, off/auto, acceptance without submission, and session-switch invalidation.
+- Typecheck and production build passed.
