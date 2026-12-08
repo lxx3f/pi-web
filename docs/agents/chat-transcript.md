@@ -102,7 +102,7 @@ The body keeps the text's layout, as pi's TUI does (`MarkdownBody`'s `keepTextLa
 ## Native next-prompt suggestions (`components/NextPromptSuggestions.tsx`, `hooks/useAgentSession.ts`)
 
 - Native suggestions render above the composer under the localized “建议”/“Suggestions” heading. Automatic generation is enabled by default; when enabled, a settled idle run or opening an already completed idle session may produce up to three suggestions without changing the draft or submitting anything.
-- Each button exposes the full suggestion through `title` and `aria-label`; long desktop text ellipsizes, while narrow layouts wrap to two lines. Accepting a button uses the server-bound suggestion and replaces the composer text only after the user clicks.
+- Each button exposes the full suggestion through `title` and `aria-label`; long desktop text ellipsizes, while narrow layouts wrap to two lines. Accepting a button uses the server-bound suggestion and inserts it at the caret, preserving the existing composer draft; nothing is submitted automatically.
 - `/next` generates on demand; `/next auto`, `/next off`, `/next status`, and `/next model` control the native service and are handled without adding a user message to the transcript.
 
 ## Extension status bar and command buttons (`components/ExtensionStatusBar.tsx`, `ExtensionWidgets.tsx`)

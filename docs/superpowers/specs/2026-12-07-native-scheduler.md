@@ -102,7 +102,7 @@ POST validates prompt, session, kind, due date/cron, and IANA timezone. PATCH su
 Add a Scheduler entry to the main menu immediately after Generate title:
 
 - Create form: name, prompt, searchable existing-session picker (session name/id/cwd), one-shot/cron selector, date-time or cron expression, and timezone defaulting to `Intl.DateTimeFormat().resolvedOptions().timeZone`.
-- Job list: next run, target session, schedule, enabled/paused state, last result/error, and skipped count.
+- Job list: full saved prompt, next run, target session, schedule, enabled/paused state, last result/error, and skipped count.
 - Pause/resume and delete actions with confirmation for delete.
 - Refresh after mutations and poll while the panel is open; no new global socket protocol is required for the first version.
 
@@ -110,7 +110,7 @@ The manager follows existing dialog/panel, responsive, localization, and touch-t
 
 ## Verification
 
-Targeted scheduler/service/route/component tests, typecheck, production build, and browser checks for menu placement and session search passed.
+Targeted scheduler/service/route/component tests, typecheck, production build, and browser checks for menu placement, session search, and saved-prompt display passed.
 
 1. Store tests: atomic writes, reload, malformed data, pause/delete, and bounded history.
 2. Cron tests with fake time: IANA timezone validation, DST transitions, far-past recovery, and no backfill.

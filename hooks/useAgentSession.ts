@@ -2241,7 +2241,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     try {
       const result = await sendAgentCommand<{ text?: string }>(sid, { type: "next_prompt", action: "accept", index });
       if (result?.text && opts.chatInputRef && sessionHookMountedRef.current && sessionIdRef.current === sid) {
-        opts.chatInputRef.current?.setText(result.text);
+        opts.chatInputRef.current?.insertText(result.text);
       }
     } catch (error) {
       addNotice({ type: "error", message: error instanceof Error ? error.message : String(error) });

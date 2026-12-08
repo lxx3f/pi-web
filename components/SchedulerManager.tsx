@@ -177,6 +177,7 @@ export function SchedulerManager({ sessions, onClose }: Props) {
           {jobs.length === 0 ? <p className="scheduler-empty">{t("scheduler.empty")}</p> : jobs.map((job) => (
             <article className="scheduler-job" key={job.id}>
               <div className="scheduler-job-main"><strong>{jobLabel(job)}</strong><span>{job.kind === "once" ? job.dueAt : `${job.cron} · ${job.timeZone}`}</span><span>{sessionLabel(sessions, job.sessionId)}</span></div>
+              <p className="scheduler-job-prompt">{job.prompt}</p>
               <div className="scheduler-job-meta"><span>{jobStatus(job, t)}</span><span>{job.nextRunAt ? new Date(job.nextRunAt).toLocaleString() : "—"}</span>{job.skippedCount > 0 && <span>{t("scheduler.skipped", { count: job.skippedCount })}</span>}</div>
               {job.lastError && <p className="scheduler-error">{job.lastError}</p>}
               <div className="scheduler-job-actions">{(job.kind === "cron" || (job.enabled && !job.lastStatus)) && <button type="button" onClick={() => void setEnabled(job, !job.enabled)}>{job.enabled ? t("scheduler.pause") : t("scheduler.resume")}</button>}<button type="button" className="scheduler-danger" onClick={() => void remove(job)}>{t("scheduler.delete")}</button></div>

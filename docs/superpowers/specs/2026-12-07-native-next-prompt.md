@@ -51,7 +51,7 @@ interface NextPromptPublicState {
 }
 ```
 
-Accept is session-bound and server-authoritative. The client requests accept for an index; the wrapper atomically clears state, invalidates pending generation, and returns the selected full text. The client then calls `ChatInputHandle.setText(text)`, which replaces the draft but does not submit it.
+Accept is session-bound and server-authoritative. The client requests accept for an index; the wrapper atomically clears state, invalidates pending generation, and returns the selected full text. The client then calls `ChatInputHandle.insertText(text)`, which inserts at the caret while preserving the existing draft and does not submit it.
 
 ### Client UI
 

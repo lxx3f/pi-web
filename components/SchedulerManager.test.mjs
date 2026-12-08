@@ -36,6 +36,11 @@ test("shows final one-shot status, pending state, and the target session", () =>
   assert.doesNotMatch(source, /cwd: session\.cwd/);
 });
 
+test("shows the saved prompt in each job card", () => {
+  assert.match(source, /className="scheduler-job-prompt"/);
+  assert.match(source, /\{job\.prompt\}/);
+});
+
 test("scheduler session picker filters by name, id, and working directory", () => {
   assert.match(source, /sessionQuery/);
   assert.match(source, /filteredSessions/);
