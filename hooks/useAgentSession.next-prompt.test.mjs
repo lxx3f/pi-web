@@ -24,12 +24,12 @@ test("maps native generation and model failures to visible command results", () 
   assert.match(source, /if \(!result\?\.text\) return \{ handled: true, error:/);
 });
 
-test("routes native commands and inserts accepted text without sending or replacing the draft", () => {
+test("routes native commands and inserts accepted text without sending, replacing, or adding a separator", () => {
   assert.match(source, /handleNextPromptCommand/);
   assert.match(source, /type: "next_prompt"/);
   assert.match(source, /action: "accept"/);
-  assert.match(source, /chatInputRef\.current\?\.insertText\(result\.text\)/);
-  assert.doesNotMatch(source, /chatInputRef\.current\?\.setText\(result\.text\)/);
+  assert.match(source, /chatInputRef\.current\?\.pasteText\(result\.text\)/);
+  assert.doesNotMatch(source, /chatInputRef\.current\?\.(?:insertText|setText)\(result\.text\)/);
   assert.match(source, /sessionIdRef\.current !== sid/);
   assert.match(source, /sessionHookMountedRef\.current/);
   assert.match(source, /onNextPromptCommandRef/);
