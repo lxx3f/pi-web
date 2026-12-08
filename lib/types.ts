@@ -18,6 +18,7 @@ export type {
   ThinkingLevelChangeEntry,
 } from "@earendil-works/pi-coding-agent";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
+export type { NextPromptCommand, NextPromptPublicState } from "./next-prompt/service";
 
 /** pi's package root does not export these two entry types; the union holds them. */
 export type LabelEntry = Extract<SessionEntry, { type: "label" }>;

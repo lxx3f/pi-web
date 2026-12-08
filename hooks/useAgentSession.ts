@@ -17,6 +17,7 @@ import type {
   SessionTreeNode,
   ToolResultMessage,
   UserMessage,
+  NextPromptPublicState,
 } from "@/lib/types";
 import { normalizeToolCalls } from "@/lib/normalize";
 import { AgentCommandError, agentStatusUrl, EXTENSION_REPORTED_CODE, isPromptRejectedError, sendAgentCommand } from "@/lib/agent-client";
@@ -49,6 +50,8 @@ import { getToolExecutionProgress } from "@/lib/tool-execution-progress";
 import { CODEMODE_TOOL_NAME, getCodemodeProgress } from "@/lib/codemode-view";
 import { extensionErrorMessage } from "@/lib/startup-issues";
 import { bareMcpOpensSettings } from "@/lib/mcp-command";
+import { parseNextPromptCommand } from "@/lib/next-prompt/command";
+import type { GenerateResult, NextPromptCommand } from "@/lib/next-prompt/service";
 import { copyText } from "@/lib/clipboard";
 import type { SettingsSection } from "@/lib/settings-navigation";
 import { withTranscriptNotices } from "@/lib/transcript-notices";
@@ -107,6 +110,7 @@ type AgentStateResponse = {
   extensionStatuses?: ExtensionStatusItem[];
   extensionWidgets?: ExtensionWidgetItem[];
   queuedMessages?: { steering?: string[]; followUp?: string[] } | null;
+  nextPrompt?: NextPromptPublicState | null;
 };
 
 export interface QueuedMessages {
@@ -312,6 +316,33 @@ type SlashCommandsResponse = {
   commands?: SlashCommandInfo[];
 };
 
+type NextPromptCommandResponse = Partial<Omit<NextPromptPublicState, "status">> & Partial<GenerateResult> & { text?: string };
+
+function nextPromptCommandMessage(command: NextPromptCommand, result: NextPromptCommandResponse | null): string {
+  if (command.action === "status") return `Next prompt: ${result?.status ?? "idle"} (${result?.autoEnabled === false ? "manual" : "auto"})`;
+  if (command.action === "auto") return "Next prompt auto prediction enabled";
+  if (command.action === "off") return "Next prompt auto prediction disabled";
+  if (command.action === "model") {
+    if (result?.status && result.status !== "ok") return result.message ?? "Could not set next prompt model";
+    return result?.modelOverride
+      ? `Next prompt model: ${result.modelOverride.provider}/${result.modelOverride.modelId}`
+      : "Next prompt model: current session model";
+  }
+  if (command.action === "generate") {
+    switch (result?.status) {
+      case "ok": return `Next prompt: ${result.suggestions?.length ?? 0} suggestion(s)`;
+      case "empty": return "No next prompt suggestions";
+      case "busy": return "Next prompt is already generating";
+      case "stale": return "Next prompt was superseded";
+      case "no-model": return result.message ?? "No model is available for next prompt";
+      case "no-context": return result.message ?? "No conversation context for next prompt";
+      case "error": return result.message ?? "Next prompt generation failed";
+      default: return "Next prompt generation did not return a result";
+    }
+  }
+  return "Next prompt updated";
+}
+
 /** A session's state read with its history (`loadSession(…, includeState)`). */
 type LoadedAgentState = { running: boolean; state?: AgentStateResponse };
 
@@ -380,6 +411,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const { notices, addNotice, setNoticePaused } = useNoticeQueue();
   const [sessionStatsOverride, setSessionStatsOverride] = useState<SessionStatsInfo | null>(null);
   const [queuedMessages, setQueuedMessages] = useState<QueuedMessages>({ steering: [], followUp: [] });
+  const [nextPrompt, setNextPrompt] = useState<NextPromptPublicState | null>(null);
 
   const isCompactingRef = useRef(false);
   const extensionUiCountRef = useRef(0);
@@ -785,6 +817,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           applyLiveUsage(liveState, sid, runId, usageRequestId);
           if (liveState.systemPrompt !== undefined) setSystemPrompt(liveState.systemPrompt ?? null);
           applyExtensionDisplays(liveState);
+          setNextPrompt(liveState.nextPrompt ?? null);
           if (liveState.queuedMessages !== undefined) setQueuedMessages(normalizeQueuedMessages(liveState.queuedMessages));
           if (liveState.autoCompactionEnabled !== undefined) setAutoCompactionEnabled(liveState.autoCompactionEnabled ?? true);
         } else if (!agentState.running) {
@@ -1433,6 +1466,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         if (sessionIdRef.current) void refreshContextUsage(sessionIdRef.current);
         break;
       }
+      case "next_prompt_state":
+        setNextPrompt(event.state);
+        break;
       case "agent_start":
         markPromptLanded();
         cancelEventStreamGrace();
@@ -2172,14 +2208,47 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     return null;
   }, [onSideSession, opts.session?.relation?.kind, translate]);
 
-  const handleBuiltinSlashCommand = useCallback(async (text: string): Promise<BuiltinSlashCommandResult> => {
-    if (!text.startsWith("/")) return { handled: false };
-    const match = text.match(/^\/([^\s]+)(?:\s+([\s\S]*))?$/);
-    if (!match) return { handled: false };
-
-    const [, commandName, rawArgs = ""] = match;
-    const args = rawArgs.trim();
+  const handleNextPromptCommand = useCallback(async (text: string): Promise<BuiltinSlashCommandResult> => {
+    const parsed = parseNextPromptCommand(text);
+    if (!parsed) return { handled: false };
+    if (parsed.kind === "error") return { handled: true, error: parsed.error };
+    if (parsed.kind === "model_picker") return { handled: false };
     const sid = sessionIdRef.current ?? await ensureNewSession();
+    if (!sid) return { handled: true, error: "No active session" };
+    try {
+      const result = await sendAgentCommand<NextPromptCommandResponse>(sid, parsed.command);
+      if (parsed.command.action === "accept") {
+        if (!result?.text) return { handled: true, error: "No next prompt suggestion at that position" };
+        if (sessionHookMountedRef.current && sessionIdRef.current === sid) {
+          opts.chatInputRef?.current?.setText(result.text);
+        }
+        return { handled: true };
+      }
+      const message = nextPromptCommandMessage(parsed.command, result);
+      return result?.status === "error" || result?.status === "no-model" || result?.status === "no-context"
+        ? { handled: true, error: message ?? "Next prompt command failed" }
+        : { handled: true, message };
+    } catch (error) {
+      return { handled: true, error: error instanceof Error ? error.message : String(error) };
+    }
+  }, [ensureNewSession, opts.chatInputRef]);
+  const onNextPromptCommandRef = useRef(handleNextPromptCommand);
+  onNextPromptCommandRef.current = handleNextPromptCommand;
+
+  const handleAcceptNextPrompt = useCallback(async (index: number): Promise<void> => {
+    const sid = sessionIdRef.current;
+    if (!sid) return;
+    try {
+      const result = await sendAgentCommand<{ text?: string }>(sid, { type: "next_prompt", action: "accept", index });
+      if (result?.text && opts.chatInputRef && sessionHookMountedRef.current && sessionIdRef.current === sid) {
+        opts.chatInputRef.current?.pasteText(result.text);
+      }
+    } catch (error) {
+      addNotice({ type: "error", message: error instanceof Error ? error.message : String(error) });
+    }
+  }, [addNotice, opts.chatInputRef]);
+
+  const handleBuiltinSlashCommand = useCallback(async (text: string): Promise<BuiltinSlashCommandResult> => {
     const complete = (result: BuiltinSlashCommandResult): BuiltinSlashCommandResult => {
       if (!result.handled) return result;
       if (result.error) {
@@ -2190,6 +2259,14 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       }
       return result;
     };
+    if (/^\/next(?:\s|$)/.test(text.trim())) return complete(await onNextPromptCommandRef.current(text));
+    if (!text.startsWith("/")) return { handled: false };
+    const match = text.match(/^\/([^\s]+)(?:\s+([\s\S]*))?$/);
+    if (!match) return { handled: false };
+
+    const [, commandName, rawArgs = ""] = match;
+    const args = rawArgs.trim();
+    const sid = sessionIdRef.current ?? await ensureNewSession();
 
     try {
       switch (commandName) {
@@ -2476,6 +2553,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       if (agentState.state.isCompacting !== undefined) setIsCompacting(agentState.state.isCompacting);
       if (agentState.state.systemPrompt !== undefined) setSystemPrompt(agentState.state.systemPrompt ?? null);
       applyExtensionDisplays(agentState.state);
+      setNextPrompt(agentState.state.nextPrompt ?? null);
       if (agentState.state.queuedMessages !== undefined) setQueuedMessages(normalizeQueuedMessages(agentState.state.queuedMessages));
     }
   }, [applyExtensionDisplays, dispatch, loadTools, waitForBashSettlement, waitForPromptSettlement]);
@@ -2635,7 +2713,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     retryInfo, contextUsage, systemPrompt, forkingEntryId,
     isCompacting, compactError, compactResult, currentModel, displayModel, modelSwitching, sessionStats, autoCompactionEnabled,
     slashCommands, slashCommandsLoading, queuedMessages,
-    notices, extensionDialog, waitingExtensionDialogCount, waitingCustomUis, longLivedCustomUis, extensionStatuses, extensionWidgets, respondToExtensionUi, sendExtensionCustomInput,
+    notices, extensionDialog, waitingExtensionDialogCount, waitingCustomUis, longLivedCustomUis, extensionStatuses, extensionWidgets, nextPrompt, respondToExtensionUi, sendExtensionCustomInput,
     webCardWaits, webCardFallbacks, webCardsRevision, answerWebCard, messageWebCard, fallBackWebCard, commandSessionId,
     isAutoModelSelection: isNew && newSessionModel === null,
     isAutoThinkingSelection: isNew && newSessionThinkingLevel === null,
@@ -2651,7 +2729,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     handleCompact, handleSteer, handleFollowUp, handlePromptWithStreamingBehavior, handleAbortCompaction,
     dismissCompactError,
     handleRecallQueue,
-    handleBuiltinSlashCommand,
+    handleBuiltinSlashCommand, handleNextPromptCommand, handleAcceptNextPrompt,
     handleEditContent,
     // Present only while a history edit is pending.
     cancelEdit: editEntryId ? cancelEdit : undefined,

@@ -594,7 +594,8 @@ test("the live model selector can reapply its current model without changing dra
     });
     assert.deepEqual(calls, [["open", false], ["filter", ""], ...(expected ? [[expected, option.provider, option.modelId]] : [])]);
   }
-  assert.match(readFileSync(new URL("./ChatInput.tsx", import.meta.url), "utf8"), /onReselect=\{onModelChange\}/);
+  const source = readFileSync(new URL("./ChatInput.tsx", import.meta.url), "utf8");
+  assert.match(source, /onReselect=\{nextPromptModelOpen[\s\S]*?\} : onModelChange\}/);
 });
 
 test("filters model options by name, id, provider and provider/id", () => {

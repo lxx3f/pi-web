@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { SelectorRow } from "./SelectorRow";
@@ -42,6 +42,9 @@ interface ModelSelectorProps {
   allOptions?: ModelSelectorOption[] | null;
   /** Set only while `enabledModels` narrows `options`: shows pi's `/model` "scoped | all" row and loads `allOptions`. */
   onShowAll?: () => void;
+  /** Optional controlled mode, used by the native next-prompt model picker. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 const MODEL_FILTER_THRESHOLD = 8;
@@ -115,12 +118,22 @@ export function ModelSelector({
   onSetDefault,
   allOptions,
   onShowAll,
+  open: controlledOpen,
+  onOpenChange,
 }: ModelSelectorProps) {
   const { t } = useI18n();
   const isMobile = useIsMobile();
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen: Dispatch<SetStateAction<boolean>> = (next) => {
+    const value = typeof next === "function" ? next(open) : next;
+    if (controlledOpen === undefined) setInternalOpen(value);
+    onOpenChange?.(value);
+  };
+  const setOpenRef = useRef(setOpen);
+  setOpenRef.current = setOpen;
   const [anchorRect, setAnchorRect] = useState<{ top: number; right: number; bottom: number; left: number; width: number } | null>(null);
   const [filter, setFilter] = useState("");
   // pi's /model starts on the scope; Tab on the filter or a tap switches.
@@ -150,7 +163,7 @@ export function ModelSelector({
         rootRef.current && !rootRef.current.contains(event.target as Node)
         && panelRef.current && !panelRef.current.contains(event.target as Node)
       ) {
-        setOpen(false);
+        setOpenRef.current(false);
         setFilter("");
       }
     };
@@ -169,6 +182,7 @@ export function ModelSelector({
       // visual viewport, which may have changed alone.
       if (rect?.height) setAnchorRect({ top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left, width: rect.width });
     };
+    remeasure();
     const viewport = window.visualViewport;
     const rootObserver = new MutationObserver(remeasure);
     rootObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "data-keyboard-open"] });

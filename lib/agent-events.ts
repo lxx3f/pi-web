@@ -1,6 +1,7 @@
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import type { TranscriptNotice } from "./transcript-notices";
 import type { AgentMessage, ExtensionUiRequest } from "./types";
+import type { NextPromptPublicState } from "./next-prompt/service";
 
 // A session's events on both sides of its stream (`GET /api/agent/[id]/events`), as
 // discriminated unions. Types only, so client and server share them.
@@ -110,14 +111,15 @@ export type PiWebAgentEvent =
   | { type: "session_ended"; sessionId: string }
   | { type: "session_shutdown" }
   /** A prompt sent through the wrapper settled; `subagentsActive` while a subagent may still run here. */
-  | { type: "prompt_done"; aborted?: true; subagentsActive?: true }
-  | { type: "prompt_error"; errorMessage: string }
+  | { type: "prompt_done"; promptId?: string; aborted?: true; subagentsActive?: true }
+  | { type: "prompt_error"; promptId?: string; errorMessage: string }
   | { type: "extension_error"; extensionPath: string; event: string; error: string }
   /** The entry pi appended for the user message just delivered (#1746). */
   | { type: "user_message_entry"; entryId: string; timestamp: unknown }
   /** The output tail of a running `!` command. */
   | { type: "bash_output"; command: string; output: string }
   | { type: "editor_paste"; text: string }
+  | { type: "next_prompt_state"; state: NextPromptPublicState }
   | { type: "extension_ui_closed"; id: string }
   | ExtensionUiRequest;
 

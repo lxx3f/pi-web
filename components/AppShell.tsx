@@ -20,6 +20,7 @@ import { dropDeletedFileTabs, movedFilePath, openFileTab, retargetFileTabId, ret
 import { dropFileDrafts, endFileDraft, hasUnsavedFileDraft, moveFileDrafts } from "@/lib/file-drafts";
 import { SettingsPanel, SettingsSectionIcon } from "./SettingsPanel";
 import { ProjectTrustDialog, type ProjectTrustFailure } from "./ProjectTrustDialog";
+import { SchedulerManager } from "./SchedulerManager";
 import { BranchNavigator, hasSessionBranches } from "./BranchNavigator";
 import { SystemPromptPanel } from "./SystemPromptPanel";
 import { ToolDefinitionsPanel } from "./ToolDefinitionsPanel";
@@ -279,6 +280,7 @@ export function AppShell() {
   const [modelsRefreshKey, setModelsRefreshKey] = useState(0);
   const [projectTrust, setProjectTrust] = useState<ProjectTrustStatus | null>(null);
   const [projectTrustDialogOpen, setProjectTrustDialogOpen] = useState(false);
+  const [schedulerOpen, setSchedulerOpen] = useState(false);
   const [projectTrustBusy, setProjectTrustBusy] = useState(false);
   const [projectTrustError, setProjectTrustError] = useState<ProjectTrustFailure | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(() => !initialNavigation.sidebarCollapsed);
@@ -1964,6 +1966,36 @@ export function AppShell() {
     </button>
   );
 
+  const renderSchedulerButton = (mobile: boolean) => (
+    <button
+      type="button"
+      onClick={() => {
+        setActiveTopPanel(null);
+        setMobileToolbarMoreOpen(false);
+        setSchedulerOpen(true);
+      }}
+      title={translate("common.scheduler")}
+      aria-label={translate("common.scheduler")}
+      style={{
+        display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+        width: mobile ? TOP_BAR_ICON_BUTTON_SIZE : undefined,
+        height: "100%", padding: mobile ? 0 : "0 12px",
+        background: "none", border: "none", borderTop: "2px solid transparent",
+        borderRight: "1px solid var(--border)", color: "var(--text-muted)",
+        cursor: "pointer", flexShrink: 0, fontSize: 11, whiteSpace: "nowrap",
+      }}
+      onMouseEnter={(event) => { event.currentTarget.style.color = "var(--text)"; event.currentTarget.style.background = "var(--bg-hover)"; }}
+      onMouseLeave={(event) => { event.currentTarget.style.color = "var(--text-muted)"; event.currentTarget.style.background = "none"; }}
+      data-mobile-toolbar-action={mobile ? "scheduler" : undefined}
+    >
+      <svg width={mobile ? 16 : 13} height={mobile ? 16 : 13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="4" y="5" width="16" height="15" rx="2" />
+        <path d="M8 3v4M16 3v4M4 10h16M8 14h3M8 17h6" />
+      </svg>
+      {!mobile && <span>{translate("common.scheduler")}</span>}
+    </button>
+  );
+
   const renderChatToolbarActions = (mobile: boolean) => {
     if (!mobile && !showChat) return null;
     return (
@@ -2105,6 +2137,7 @@ export function AppShell() {
             </button>
           );
         })()}
+        {renderSchedulerButton(mobile)}
         {!(mobile && isNarrowMobile) && renderAgentsButton(mobile)}
         {sessionHasBranches && (mobile ? (
           <button
@@ -3228,6 +3261,7 @@ export function AppShell() {
         onStatus={setProjectTrust}
       />
     )}
+    {schedulerOpen && <SchedulerManager sessions={sessionsWithSelection} onClose={() => setSchedulerOpen(false)} />}
     </OpenSessionContext.Provider>
   );
 }

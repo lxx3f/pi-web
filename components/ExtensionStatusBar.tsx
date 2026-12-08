@@ -20,6 +20,18 @@ export function extensionStatusCommand(key: string): string | null {
   return command.length > 1 && command.startsWith("/") ? command : null;
 }
 
+export function partitionNextPromptStatuses(statuses: ExtensionStatusItem[]): {
+  nextPromptStatuses: ExtensionStatusItem[];
+  footerStatuses: ExtensionStatusItem[];
+} {
+  const nextPromptStatuses: ExtensionStatusItem[] = [];
+  const footerStatuses: ExtensionStatusItem[] = [];
+  for (const status of statuses) {
+    (/^command:\/next accept [1-3]$/.test(status.key) ? nextPromptStatuses : footerStatuses).push(status);
+  }
+  return { nextPromptStatuses, footerStatuses };
+}
+
 export function sanitizeExtensionStatusText(text: string): string {
   return text
     .replace(/\r\n?/g, "\n")
@@ -64,12 +76,14 @@ export function ExtensionStatusBar({
   widgets = [],
   onCommand,
   commandsDisabled = false,
+  className = "",
 }: {
   statuses: ExtensionStatusItem[];
   widgets?: ExtensionWidgetItem[];
   /** Sends the command of a `command:` status; without it those buttons stay disabled. */
   onCommand?: (command: string) => void;
   commandsDisabled?: boolean;
+  className?: string;
 }) {
   const cells = buildExtensionStatusCells(statuses);
   if (cells.length === 0 && widgets.length === 0) return null;
@@ -110,7 +124,7 @@ export function ExtensionStatusBar({
 
   return (
     <div
-      className={`extension-status-shelf${widgets.length > 0 ? " has-widgets" : ""}${cells.length > 0 ? " has-status" : ""}${hasCommands ? " has-commands" : ""}`}
+      className={`extension-status-shelf${className ? ` ${className}` : ""}${widgets.length > 0 ? " has-widgets" : ""}${cells.length > 0 ? " has-status" : ""}${hasCommands ? " has-commands" : ""}`}
     >
       {widgets.length > 0 ? <ExtensionWidgets widgets={widgets}>{statusLine}</ExtensionWidgets> : statusLine}
     </div>

@@ -31,6 +31,7 @@ export const BUILTIN_SLASH_COMMANDS: BuiltinSlashCommand[] = [
   // case is a side question during a long parent run, so it must be offered
   // mid-stream. The fork is file-level, never touching the running agent.
   { name: "side", description: "chat.commandSide", source: "builtin", availableWhileStreaming: true },
+  { name: "next", description: "chat.commandNext", source: "builtin", availableWhileStreaming: true },
 ];
 
 export function getBuiltinSlashCommand(message: string): BuiltinSlashCommand | undefined {

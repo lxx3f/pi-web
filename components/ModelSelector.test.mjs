@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -47,6 +48,22 @@ test("groups models by provider and labels each group with the provider's displa
   assert.deepEqual(groups.map((group) => group.provider), ["aiflashapi", "commandcode"]);
   assert.deepEqual(groups.map((group) => group.providerName), ["AI Flash API", "commandcode"]);
   assert.deepEqual(groups[0].options.map((option) => option.modelId), ["one", "two"]);
+});
+
+test("supports a controlled open state for the native next-prompt picker", () => {
+  const html = render({
+    options: [{ provider: "anthropic", modelId: "claude-opus-5", name: "Claude Opus 5" }],
+    open: true,
+    onOpenChange() {},
+  });
+  assert.match(html, /aria-expanded="true"/);
+});
+
+test("uses the latest controlled open callback for outside clicks", () => {
+  const source = readFileSync(new URL("./ModelSelector.tsx", import.meta.url), "utf8");
+  assert.match(source, /const setOpenRef = useRef\(setOpen\)/);
+  assert.match(source, /setOpenRef\.current = setOpen/);
+  assert.match(source, /setOpenRef\.current\(false\)/);
 });
 
 test("names a current model outside the scope from the loaded full list", () => {

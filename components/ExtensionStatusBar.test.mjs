@@ -12,6 +12,7 @@ const {
   ExtensionStatusBar,
   extensionStatusCommand,
   formatExtensionStatusLine,
+  partitionNextPromptStatuses,
   sanitizeExtensionStatusText,
 } = await jiti.import("./ExtensionStatusBar.tsx");
 const { I18nProvider } = await jiti.import("@/hooks/useI18n");
@@ -25,6 +26,32 @@ function renderStatusBar(props) {
     ),
   );
 }
+
+test("partitions only exact next-prompt acceptance commands above the editor", () => {
+  const statuses = [
+    { key: "command:/next accept 1", text: "first" },
+    { key: "status", text: "connected" },
+    { key: "command:/next accept 3", text: "third" },
+    { key: "command:/next accept 4", text: "not a suggestion" },
+    { key: "command:/next accept 2 extra", text: "not a suggestion" },
+    { key: "command:/other accept 2", text: "other command" },
+  ];
+
+  const { nextPromptStatuses, footerStatuses } = partitionNextPromptStatuses(statuses);
+  assert.deepEqual(nextPromptStatuses, [statuses[0], statuses[2]]);
+  assert.deepEqual(footerStatuses, [statuses[1], statuses[3], statuses[4], statuses[5]]);
+});
+
+test("supports a placement class without changing command labels", () => {
+  const html = renderStatusBar({
+    statuses: [{ key: "command:/next accept 1", text: "Run the tests" }],
+    onCommand: () => {},
+    className: "next-prompt-suggestions",
+  });
+  assert.match(html, /extension-status-shelf next-prompt-suggestions/);
+  assert.match(html, /title="Run the tests · \/next accept 1"/);
+  assert.match(html, /aria-label="Run the tests \(\/next accept 1\)"/);
+});
 
 test("sorts status text by hidden key like the Pi CLI footer", () => {
   const statuses = [
