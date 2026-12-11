@@ -120,6 +120,9 @@ export type PiWebAgentEvent =
   | { type: "bash_output"; command: string; output: string }
   | { type: "editor_paste"; text: string }
   | { type: "next_prompt_state"; state: NextPromptPublicState }
+  /** The lines of an extension's `ctx.ui.setFooter()` / `setHeader()` component; `null` once it is gone. */
+  | { type: "extension_footer"; lines: string[] | null }
+  | { type: "extension_header"; lines: string[] | null }
   | { type: "extension_ui_closed"; id: string }
   | ExtensionUiRequest;
 
