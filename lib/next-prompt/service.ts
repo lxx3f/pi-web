@@ -25,7 +25,10 @@ type NextPromptModelRuntime = Pick<ModelRuntime, "getModel" | "streamSimple">;
 
 function isUnsupportedReasoning(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
-  return /thinking_effort|reasoning[^\n]*(?:unsupported|not supported|invalid)/i.test(message);
+  // Providers name the rejected reasoning field differently (thinking_effort,
+  // reasoning_effort, reasoning.effort) and word the rejection as "must be …"
+  // as well as "unsupported": LiteLLM, for one, lists the allowed efforts.
+  return /thinking_effort|reasoning[_ .]?effort|reasoning[^\n]*(?:unsupported|not supported|invalid)/i.test(message);
 }
 
 function lastAssistantId(entries: readonly SessionEntry[]): string | undefined {
