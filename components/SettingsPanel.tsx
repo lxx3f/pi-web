@@ -41,6 +41,7 @@ import { ConfigButton, ConfigDetailNavigationContext, ConfigSwitch, type ConfigD
 import { FontSettings } from "./FontSettings";
 import { HttpProxyForm } from "./HttpProxyForm";
 import { ModelSelector } from "./ModelSelector";
+import { nextPromptModelsUrl } from "@/lib/next-prompt/models-query";
 import type { ModelsData } from "@/lib/models-cache";
 import { readJsonOrThrow } from "@/lib/fetch-json";
 import { errorMessage } from "@/lib/errors";
@@ -203,16 +204,23 @@ function GeneralSettings({ cwd, sessionId, onSessionReloaded, quoteSelectionEnab
     return () => { cancelled = true; };
   }, []);
 
-  // A prediction model need not be in enabledModels: list every available model.
+  // A prediction model need not be in enabledModels: list every available model
+  // for the open project. Without one, no request is made and a failed list only
+  // leaves the picker empty — the saved value stays shown and clearable.
   useEffect(() => {
+    const url = nextPromptModelsUrl(cwd);
+    if (!url) {
+      setNextPromptModels([]);
+      return;
+    }
     let cancelled = false;
-    void fetch(`/api/models?scope=all${cwd ? `&cwd=${encodeURIComponent(cwd)}` : ""}`)
+    void fetch(url)
       .then(async (response) => {
         const data = await readJsonOrThrow<Partial<ModelsData>>(response);
         if (!cancelled) setNextPromptModels(data.modelList ?? []);
       })
-      .catch((cause) => {
-        if (!cancelled) setNextPromptError(errorMessage(cause));
+      .catch(() => {
+        if (!cancelled) setNextPromptModels([]);
       });
     return () => { cancelled = true; };
   }, [cwd]);
