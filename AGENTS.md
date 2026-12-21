@@ -95,6 +95,7 @@ app/api/
   models/route.ts                  GET ?cwd= { models, modelList, defaultModel, … }
   models/enabled/route.ts          GET/PUT enabledModels switches
   models/default/route.ts          PUT default model / reasoning level for new sessions
+  next-prompt/model/route.ts       GET/PUT { model } the global default next-prompt prediction model (null = session model)
   models/refresh/route.ts          POST fetch provider catalogs from pi.dev on demand
   models-config/route.ts           GET/PUT ~/.pi/agent/models.json
   models-config/catalog/route.ts   GET models.dev pricing presets
