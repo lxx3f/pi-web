@@ -1,11 +1,12 @@
 import type { ModelRuntime, SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { Api, Context, Model } from "@earendil-works/pi-ai";
 import { buildTranscript, cleanSuggestions, PREDICTION_SYSTEM_PROMPT } from "./prediction";
+import type { NextPromptModelOverride } from "./model-preference";
 
+export type { NextPromptModelOverride } from "./model-preference";
 export type NextPromptStatus = "idle" | "generating" | "ready" | "error";
 export type GenerateStatus = "ok" | "empty" | "busy" | "stale" | "no-model" | "no-context" | "error";
 export type GenerateResult = { status: GenerateStatus; suggestions?: string[]; message?: string };
-export type NextPromptModelOverride = { provider: string; modelId: string };
 export type NextPromptCommand = {
   type: "next_prompt";
   action: "generate" | "auto" | "off" | "status" | "model" | "accept";
@@ -43,6 +44,8 @@ export type NextPromptServiceOptions = {
   sessionId: string;
   getEntries: () => readonly SessionEntry[];
   getCurrentModel: () => Model<Api> | undefined;
+  /** The global default prediction model (Settings › General), read on each generation. */
+  getDefaultModel: () => NextPromptModelOverride | undefined;
   modelRuntime: NextPromptModelRuntime;
   isIdle: () => boolean;
   publish: (state: NextPromptPublicState) => void;
@@ -142,15 +145,8 @@ export class NextPromptService {
     if (this.disposed) return { status: "stale" };
     if (this.active) return { status: "busy" };
 
-    let model: Model<Api> | undefined;
-    try {
-      model = this.modelOverride
-        ? this.options.modelRuntime.getModel(this.modelOverride.provider, this.modelOverride.modelId)
-        : this.options.getCurrentModel();
-    } catch (error) {
-      return this.finish("no-model", this.epoch, error instanceof Error ? error.message : String(error));
-    }
-    if (!model) return this.finish("no-model", this.epoch, "No prediction model is available");
+    const { model, message } = this.resolveModel();
+    if (!model) return this.finish("no-model", this.epoch, message);
 
     const entries = this.options.getEntries();
     let lastAssistant: SessionEntry | undefined;
@@ -237,6 +233,32 @@ export class NextPromptService {
         this.active = undefined;
         this.activeAssistantId = undefined;
       }
+    }
+  }
+
+  /**
+   * Session override, then the global default setting, then the session's
+   * model. A configured model the runtime cannot resolve (removed provider or
+   * model, signed-out provider) falls back to the next choice instead of
+   * killing suggestions; only a missing session model reports no-model.
+   */
+  private resolveModel(): { model?: Model<Api>; message?: string } {
+    const configured = [this.modelOverride, this.options.getDefaultModel()].filter(
+      (candidate): candidate is NextPromptModelOverride => candidate !== undefined,
+    );
+    for (const candidate of configured) {
+      try {
+        const model = this.options.modelRuntime.getModel(candidate.provider, candidate.modelId);
+        if (model) return { model };
+      } catch {
+        // Stale saved model: try the next choice.
+      }
+    }
+    try {
+      const model = this.options.getCurrentModel();
+      return model ? { model } : { message: "No prediction model is available" };
+    } catch (error) {
+      return { message: error instanceof Error ? error.message : String(error) };
     }
   }
 

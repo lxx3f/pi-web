@@ -50,6 +50,7 @@ import { readSessionToolSelection } from "./session-tool-selection";
 import { ExtensionUiHost } from "./extension-ui-host";
 import { recordSessionClosed } from "./rpc-session-lifecycle";
 import { NextPromptService, type NextPromptCommand } from "./next-prompt/service";
+import { readNextPromptModel } from "./next-prompt/model-preference";
 
 // AgentSessionWrapper: one pi AgentSession as pi-web runs it (commands, events,
 // extension UI, idle shutdown). lib/rpc-manager.ts keeps the registry of live
@@ -486,6 +487,7 @@ export class AgentSessionWrapper {
       // remain safe even when no branch accessor is available.
       getEntries: () => this.inner.sessionManager.getBranch?.() ?? this.inner.sessionManager.getEntries?.() ?? [],
       getCurrentModel: () => this.inner.model as Model<Api> | undefined,
+      getDefaultModel: () => readNextPromptModel(),
       modelRuntime: this.inner.modelRuntime as ModelRuntime,
       isIdle: () => !this.isRunning(),
       publish: (state) => this.emitPiWeb({ type: "next_prompt_state", state }),
