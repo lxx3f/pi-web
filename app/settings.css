@@ -1998,6 +1998,19 @@
   min-height: 28px;
 }
 
+.settings-next-prompt-model-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 34px;
+}
+
+.settings-next-prompt-model-control {
+  flex: 0 1 220px;
+  min-width: 0;
+}
+
 .settings-chat-range-option {
   padding: 0;
 }

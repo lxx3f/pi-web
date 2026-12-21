@@ -87,6 +87,8 @@ export const koLocale: LocalePlugin = {
     "settings.queueModeOneAtATime": "하나씩 보내기",
     "settings.queueModeAll": "한번에 보내기",
     "settings.quoteSelection": "선택한 텍스트에 빠른 작업 표시",
+    "settings.nextPromptModel": "다음 프롬프트 모델",
+    "settings.nextPromptModelCurrent": "현재 세션 모델",
     "settings.sidebar": "사이드바",
     "settings.filesPlacement": "파일 탐색기",
     "settings.filesPlacementBelow": "세션 목록 아래",

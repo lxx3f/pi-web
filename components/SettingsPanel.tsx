@@ -40,6 +40,8 @@ import { McpConfig } from "./McpConfig";
 import { ConfigButton, ConfigDetailNavigationContext, ConfigSwitch, type ConfigDetailNavigation } from "./SettingsUi";
 import { FontSettings } from "./FontSettings";
 import { HttpProxyForm } from "./HttpProxyForm";
+import { ModelSelector } from "./ModelSelector";
+import type { ModelsData } from "@/lib/models-cache";
 import { readJsonOrThrow } from "@/lib/fetch-json";
 import { errorMessage } from "@/lib/errors";
 
@@ -94,7 +96,9 @@ const QUEUE_MODES = [
   ["all", "settings.queueModeAll"],
 ] as const;
 
-function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, onQuoteSelectionChange }: Pick<Props, "sessionId" | "onSessionReloaded" | "quoteSelectionEnabled" | "onQuoteSelectionChange">) {
+type NextPromptModel = { provider: string; modelId: string };
+
+function GeneralSettings({ cwd, sessionId, onSessionReloaded, quoteSelectionEnabled, onQuoteSelectionChange }: Pick<Props, "cwd" | "sessionId" | "onSessionReloaded" | "quoteSelectionEnabled" | "onQuoteSelectionChange">) {
   const { locale, setLocale, supportedLocales, t } = useI18n();
   const { preference, setThemePreference } = useTheme();
   const { width: chatContentWidth, setWidth: setChatContentWidth, fontSize, setFontSize } = useChatAppearance();
@@ -112,6 +116,11 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
   const [queueModes, setQueueModes] = useState<QueueModes | null>(null);
   const [queueModesSaving, setQueueModesSaving] = useState(false);
   const [queueModesError, setQueueModesError] = useState<string | null>(null);
+  // undefined = not loaded yet; null = unset (the session's current model).
+  const [nextPromptModel, setNextPromptModel] = useState<NextPromptModel | null | undefined>(undefined);
+  const [nextPromptSaving, setNextPromptSaving] = useState(false);
+  const [nextPromptError, setNextPromptError] = useState<string | null>(null);
+  const [nextPromptModels, setNextPromptModels] = useState<NonNullable<ModelsData["modelList"]>>([]);
   const [pushRegistering, setPushRegistering] = useState(false);
   const [pushStatus, setPushStatus] = useState<{ kind: "ok" | "error"; message: string } | null>(null);
   const [webAuthEnabled, setWebAuthEnabled] = useState(false);
@@ -180,6 +189,58 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
       });
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/next-prompt/model")
+      .then(async (response) => {
+        const data = await readJsonOrThrow<{ model: NextPromptModel | null }>(response);
+        if (!cancelled) setNextPromptModel(data.model);
+      })
+      .catch((cause) => {
+        if (!cancelled) setNextPromptError(errorMessage(cause));
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  // A prediction model need not be in enabledModels: list every available model.
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`/api/models?scope=all${cwd ? `&cwd=${encodeURIComponent(cwd)}` : ""}`)
+      .then(async (response) => {
+        const data = await readJsonOrThrow<Partial<ModelsData>>(response);
+        if (!cancelled) setNextPromptModels(data.modelList ?? []);
+      })
+      .catch((cause) => {
+        if (!cancelled) setNextPromptError(errorMessage(cause));
+      });
+    return () => { cancelled = true; };
+  }, [cwd]);
+
+  const nextPromptModelOptions = useMemo(() => nextPromptModels.map((model) => ({
+    provider: model.provider,
+    providerName: model.providerName,
+    modelId: model.id,
+    name: model.name,
+  })), [nextPromptModels]);
+
+  const saveNextPromptModel = async (model: NextPromptModel | null) => {
+    setNextPromptSaving(true);
+    setNextPromptError(null);
+    try {
+      const response = await fetch("/api/next-prompt/model", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model }),
+      });
+      const data = await readJsonOrThrow<{ model: NextPromptModel | null }>(response);
+      setNextPromptModel(data.model);
+    } catch (cause) {
+      setNextPromptError(errorMessage(cause));
+    } finally {
+      setNextPromptSaving(false);
+    }
+  };
 
   // pi's steeringMode (#1771) and followUpMode; the server applies them to the open sessions too.
   const chooseQueueMode = async (key: keyof QueueModes, mode: QueueMode) => {
@@ -462,8 +523,26 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
               </div>
             </div>
           ))}
+          <div className="settings-chat-option settings-next-prompt-model-option">
+            <span>{t("settings.nextPromptModel")}</span>
+            <div className="settings-next-prompt-model-control">
+              <ModelSelector
+                options={nextPromptModelOptions}
+                value={nextPromptModel ?? null}
+                onChange={(provider, modelId) => void saveNextPromptModel({ provider, modelId })}
+                onClear={() => void saveNextPromptModel(null)}
+                emptyLabel={t("settings.nextPromptModelCurrent")}
+                ariaLabel={t("settings.nextPromptModel")}
+                variant="field"
+                placement="auto"
+                disabled={nextPromptModel === undefined}
+                busy={nextPromptSaving}
+              />
+            </div>
+          </div>
         </div>
         {queueModesError && <p role="alert" className="settings-general-error">{queueModesError}</p>}
+        {nextPromptError && <p role="alert" className="settings-general-error">{nextPromptError}</p>}
       </section>
 
       <section className="settings-general-section">
@@ -928,7 +1007,7 @@ export function SettingsPanel({
             </nav>
           )}
           <ConfigDetailNavigationContext.Provider value={detailNavigation}>
-          {sectionHost("general", <GeneralSettings sessionId={sessionId} onSessionReloaded={onSessionReloaded} quoteSelectionEnabled={quoteSelectionEnabled} onQuoteSelectionChange={onQuoteSelectionChange} />)}
+          {sectionHost("general", <GeneralSettings cwd={cwd} sessionId={sessionId} onSessionReloaded={onSessionReloaded} quoteSelectionEnabled={quoteSelectionEnabled} onQuoteSelectionChange={onQuoteSelectionChange} />)}
           {sectionHost("models", <ModelsConfig embedded cwd={cwd} onClose={onClose} onDirtyChange={reportModelsDirty} />)}
           {/* Visited sections stay mounted, so the ones whose answer depends on trust take the page's
               status and load again in place when trusting from Settings › MCP changes it. */}
