@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, win32 } from "node:path";
 import { writePrivateFileAtomicSync } from "../atomic-file";
 import { validateScheduleInput } from "./cron";
 import type { ScheduleJob, ScheduleJobInput, ScheduleState } from "./types";
@@ -39,7 +39,7 @@ function readState(path: string): ScheduleState {
 function validateInput(input: ScheduleJobInput, now: Date): void {
   if (!input.prompt?.trim()) throw new SchedulerStoreError("Job prompt is required");
   if (!input.sessionId?.trim()) throw new SchedulerStoreError("An existing session is required");
-  if (!input.cwd || !isAbsolute(input.cwd)) throw new SchedulerStoreError("Job cwd must be an absolute path");
+  if (!input.cwd || (!isAbsolute(input.cwd) && !win32.isAbsolute(input.cwd))) throw new SchedulerStoreError("Job cwd must be an absolute path");
   validateScheduleInput(input, now);
 }
 
