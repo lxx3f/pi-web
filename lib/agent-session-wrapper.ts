@@ -534,7 +534,9 @@ export class AgentSessionWrapper {
     this.deferredStartupModel = options.deferredStartupModel ?? null;
     this.builtOnModel = inner.model && `${inner.model.provider}/${inner.model.id}`;
     this.builtOnThinkingLevel = inner.agent?.state?.thinkingLevel;
-    this.nextPromptEnabled = options.nextPromptEnabled ?? true;
+    // RPC session creation enables this for user-facing composers. Direct wrappers
+    // (subagents and integration fixtures) stay opt-in unless they inject a service.
+    this.nextPromptEnabled = options.nextPromptEnabled ?? options.nextPromptService !== undefined;
     this.nextPrompt = options.nextPromptService ?? new NextPromptService({
       sessionId: this.sessionId,
       // Older SDK/test doubles expose only getEntries(); opening a session must
