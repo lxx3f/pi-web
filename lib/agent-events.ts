@@ -109,6 +109,8 @@ export type PiWebAgentEvent =
   | { type: "startup_error"; errorMessage: string }
   /** The session's runtime is gone: its owner shut it down, deleted it or the server stops. */
   | { type: "session_ended"; sessionId: string }
+  /** An extension command's `ctx.newSession()` opened `newSessionId` for this session: the page goes there, as after a fork. */
+  | { type: "session_replaced"; sessionId: string; newSessionId: string }
   | { type: "session_shutdown" }
   /** A prompt sent through the wrapper settled; `subagentsActive` while a subagent may still run here. */
   | { type: "prompt_done"; promptId?: string; aborted?: true; subagentsActive?: true }
